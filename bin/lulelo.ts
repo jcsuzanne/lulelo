@@ -15,6 +15,7 @@ const { values, positionals } = parseArgs({
     port: { type: 'string', default: process.env.LULELO_PORT ?? '4747' },
     dev: { type: 'boolean', default: false },
     demo: { type: 'boolean', default: false },
+    reviewer: { type: 'string' },
     json: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
@@ -33,6 +34,7 @@ const HELP = `lulelo — espace local de revue
   --port   port local (défaut : 4747)
   --dev    mode développement (Vite + HMR)
   --demo   racine temporaire (${'$'}TMPDIR/lulelo-demo) pré-remplie avec la démo
+  --reviewer  nom inscrit dans les décisions (défaut : $LULELO_REVIEWER ou local-user)
   --json   sortie JSON (publish)`;
 
 if (values.help) { console.log(HELP); process.exit(0); }
@@ -76,7 +78,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error('Port i
 
 const { startServer } = await import('../server/http.ts');
 try {
-  await startServer({ root, port, dev: values.dev });
+  const reviewer = (values.reviewer ?? process.env.LULELO_REVIEWER ?? 'local-user').slice(0, 100);
+  await startServer({ root, port, dev: values.dev, reviewer });
   if (values.demo) {
     const { installDemo } = await import('../server/demo.ts');
     const { Store } = await import('../server/store.ts');

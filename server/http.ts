@@ -9,6 +9,7 @@ import type { ViteDevServer } from 'vite';
 import { Store, resolveArtifact } from './store.ts';
 import { publish, MAX_TOTAL } from './publish.ts';
 import { installDemo, removeDemo, demoInstalled } from './demo.ts';
+import { saveDecision, readHandoff, buildHandoff } from './decide.ts';
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -28,7 +29,7 @@ const STATIC_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 };
 
-export interface ServerOptions { root: string; port: number; dev: boolean }
+export interface ServerOptions { root: string; port: number; dev: boolean; reviewer: string }
 
 function json(res: http.ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -67,7 +68,7 @@ export async function startServer(opts: ServerOptions) {
           // Écriture : même origine et JSON obligatoires (bloque les requêtes forgées par un autre site).
           if (!allowedOrigins.has(req.headers.origin ?? '')) { json(res, 403, { error: 'origine refusée' }); return; }
           if (!(req.headers['content-type'] ?? '').startsWith('application/json')) { json(res, 415, { error: 'JSON attendu' }); return; }
-          await apiWrite(url, req, res, store);
+          await apiWrite(url, req, res, store, opts);
           return;
         }
         json(res, 405, { error: 'méthode non autorisée' });
@@ -94,7 +95,7 @@ async function api(url: URL, res: http.ServerResponse, store: Store, opts: Serve
   const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent); // ['api', ...]
 
   if (parts[1] === 'info' && parts.length === 2) {
-    json(res, 200, { root: store.root, dev: opts.dev, version: '0.1.0', demo: await demoInstalled(store) });
+    json(res, 200, { root: store.root, dev: opts.dev, version: '0.1.0', demo: await demoInstalled(store), reviewer: opts.reviewer });
     return;
   }
   if (parts[1] === 'reviews' && parts.length === 2) {
@@ -105,6 +106,33 @@ async function api(url: URL, res: http.ServerResponse, store: Store, opts: Serve
     const d = await store.getReview(parts[2], parts[3]);
     if (!d) { json(res, 404, { error: 'revue introuvable' }); return; }
     json(res, 200, d);
+    return;
+  }
+  // /api/reviews/<p>/<b>/decisions/<id>[?download=1]
+  if (parts[1] === 'reviews' && parts.length === 6 && parts[4] === 'decisions') {
+    const d = (await store.getReview(parts[2], parts[3]))?.decisions.find((x) => x.decision_id === parts[5]);
+    if (!d) { json(res, 404, { error: 'décision introuvable' }); return; }
+    if (url.searchParams.has('download')) {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="${d.decision_id}.json"` });
+      res.end(JSON.stringify(d, null, 2) + '\n');
+    } else json(res, 200, d);
+    return;
+  }
+  // /api/reviews/<p>/<b>/handoff/<decision-id>[?download=1] — régénéré si le fichier manque
+  if (parts[1] === 'reviews' && parts.length === 6 && parts[4] === 'handoff') {
+    const detail = await store.getReview(parts[2], parts[3]);
+    const d = detail?.decisions.find((x) => x.decision_id === parts[5]);
+    if (!detail || !d) { json(res, 404, { error: 'décision introuvable' }); return; }
+    const dir = store.reviewDir(parts[2], parts[3])!;
+    let md = await readHandoff(store, parts[2], parts[3], d.decision_id);
+    const generated = md === null;
+    md ??= buildHandoff(detail, d, {
+      decisionFile: `${dir}/decisions/${d.decision_id}.json`, revisionDir: `${dir}/revisions/${d.revision}`, root: store.root,
+    });
+    if (url.searchParams.has('download')) {
+      res.writeHead(200, { 'content-type': 'text/markdown; charset=utf-8', 'content-disposition': `attachment; filename="handoff-${parts[3]}-${d.decision_id}.md"` });
+      res.end(md);
+    } else json(res, 200, { markdown: md, generated, path: generated ? null : `${dir}/handoff/${d.decision_id}.md`, decisionPath: `${dir}/decisions/${d.decision_id}.json` });
     return;
   }
   // /api/artifact/<projet>/<branche>/<rev>?ref=artifacts/x.png
@@ -139,7 +167,7 @@ async function readJson(req: http.IncomingMessage, limit: number): Promise<unkno
   catch { throw Object.assign(new Error('JSON illisible'), { status: 400 }); }
 }
 
-async function apiWrite(url: URL, req: http.IncomingMessage, res: http.ServerResponse, store: Store) {
+async function apiWrite(url: URL, req: http.IncomingMessage, res: http.ServerResponse, store: Store, opts: ServerOptions) {
   const route = url.pathname;
   try {
     if (route === '/api/import') {
@@ -149,6 +177,13 @@ async function apiWrite(url: URL, req: http.IncomingMessage, res: http.ServerRes
         if (typeof b64 === 'string') files.set(ref, Buffer.from(b64, 'base64'));
       }
       const r = await publish(store, { manifest: body.manifest, files });
+      json(res, r.ok ? 201 : 422, r);
+      return;
+    }
+    const m = /^\/api\/reviews\/([^/]+)\/([^/]+)\/decisions$/.exec(route);
+    if (m) {
+      const body = await readJson(req, 512 * 1024);
+      const r = await saveDecision(store, decodeURIComponent(m[1]), decodeURIComponent(m[2]), body, opts.reviewer);
       json(res, r.ok ? 201 : 422, r);
       return;
     }

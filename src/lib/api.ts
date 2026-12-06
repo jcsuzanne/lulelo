@@ -1,4 +1,4 @@
-import type { ReviewDetail, ReviewSummary, ValidationIssue } from '../../shared/types.ts';
+import type { Decision, DecisionValue, FeedbackItem, ReviewDetail, ReviewSummary, ValidationIssue } from '../../shared/types.ts';
 
 export interface PublishResult {
   ok: boolean; project?: string; branch?: string; revision?: number;
@@ -23,7 +23,14 @@ async function post<T>(url: string, body: unknown, okStatuses: number[] = []): P
 }
 
 export const api = {
-  info: () => get<{ root: string; dev: boolean; version: string; demo: boolean }>('/api/info'),
+  info: () => get<{ root: string; dev: boolean; version: string; demo: boolean; reviewer: string }>('/api/info'),
+  decide: (p: string, b: string, body: { revision: number; decision: DecisionValue; comment?: string; feedback: Omit<FeedbackItem, 'id'>[] }) =>
+    post<{ ok: boolean; errors: ValidationIssue[]; decision?: Decision; handoff?: string; files?: { decision: string; handoff: string } }>(
+      `/api/reviews/${encodeURIComponent(p)}/${encodeURIComponent(b)}/decisions`, body, [422]),
+  handoff: (p: string, b: string, id: string) =>
+    get<{ markdown: string; generated: boolean; path: string | null; decisionPath: string }>(`/api/reviews/${encodeURIComponent(p)}/${encodeURIComponent(b)}/handoff/${encodeURIComponent(id)}`),
+  downloadUrl: (p: string, b: string, kind: 'decisions' | 'handoff', id: string) =>
+    `/api/reviews/${encodeURIComponent(p)}/${encodeURIComponent(b)}/${kind}/${encodeURIComponent(id)}?download=1`,
   importPackage: (manifest: unknown, files: Record<string, string>) => post<PublishResult>('/api/import', { manifest, files }, [422]),
   installDemo: () => post<{ installed: string[]; skipped: string[] }>('/api/demo/install', {}),
   removeDemo: () => post<{ removed: string[] }>('/api/demo/remove', {}),

@@ -1,17 +1,18 @@
 <script lang="ts">
-  import { FileDiff, TriangleAlert, Terminal, Files, ListTree } from '@lucide/svelte';
+  import { FileDiff, TriangleAlert, Terminal, Files, ListTree, MessageSquarePlus } from '@lucide/svelte';
   import CheckIcon from './CheckIcon.svelte';
   import { CHECK_STATUS, TONE } from '../lib/format.ts';
   import type { NavItem } from '../lib/nav.ts';
   import type { ArtifactInfo, ReviewPackage } from '../../shared/types.ts';
 
-  let { nav, active, pkg, artifacts, onjump, ondiff }: {
+  let { nav, active, pkg, artifacts, onjump, ondiff, onask }: {
     nav: NavItem[];
     active: string | null;
     pkg?: ReviewPackage;
     artifacts?: Record<string, ArtifactInfo>;
     onjump: (id: string) => void;
     ondiff: (ref: string) => void;
+    onask?: (path: string) => void;
   } = $props();
 
   // Commandes : contrôles déclarant une commande, y compris ceux non lancés (affichés comme tels).
@@ -79,6 +80,11 @@
           <li class="group flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-surface-2" title={f.path}>
             <span class="w-2.5 shrink-0 text-center font-mono font-semibold {MARK_TONE[f.status]}">{MARK[f.status]}</span>
             <span class="min-w-0 flex-1 truncate font-mono text-[11.5px]"><span class="text-faint">{p.dir}</span>{p.name}</span>
+            {#if onask}
+              <button class="shrink-0 text-faint opacity-0 group-hover:opacity-100 hover:text-accent focus:opacity-100" onclick={() => onask(f.path)} title="Demande liée à ce fichier">
+                <MessageSquarePlus size={13} strokeWidth={1.75} />
+              </button>
+            {/if}
             {#if f.diff_ref}
               {#if a?.ok}
                 <button class="shrink-0 text-muted hover:text-accent" onclick={() => ondiff(f.diff_ref!)} title="Voir le diff">

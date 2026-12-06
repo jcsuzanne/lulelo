@@ -60,7 +60,8 @@
     load();
     // Les agents publient en écrivant des fichiers : on relit la liste régulièrement.
     const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 5000);
-    return () => clearInterval(t);
+    addEventListener('lulelo:changed', load);
+    return () => { clearInterval(t); removeEventListener('lulelo:changed', load); };
   });
 
   const filtered = $derived(

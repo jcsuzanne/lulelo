@@ -1,0 +1,78 @@
+<script lang="ts">
+  import { Copy, Check, Download, FileJson, FileText, CircleDot, CircleCheck, ChevronDown } from '@lucide/svelte';
+  import { api } from '../lib/api.ts';
+  import type { Decision } from '../../shared/types.ts';
+
+  let { project, branch, decision, laterRevision }: {
+    project: string; branch: string; decision: Decision; laterRevision?: number;
+  } = $props();
+
+  let data = $state<{ markdown: string; generated: boolean; path: string | null; decisionPath: string } | null>(null);
+  let error = $state<string | null>(null);
+  let copied = $state<'prompt' | 'path' | null>(null);
+  let open = $state(true);
+
+  $effect(() => {
+    api.handoff(project, branch, decision.decision_id).then((d) => (data = d)).catch((e) => (error = (e as Error).message));
+  });
+
+  async function copy(text: string, what: 'prompt' | 'path') {
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = what;
+      setTimeout(() => { if (copied === what) copied = null; }, 1800);
+    } catch { error = 'Copie refusée par le navigateur : sélectionner le texte manuellement.'; }
+  }
+
+  const needsAgent = $derived(decision.decision !== 'approved');
+</script>
+
+<div class="rounded-xl border border-border bg-surface-2/50">
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+    {#if laterRevision}
+      <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ok">
+        <CircleCheck size={14} strokeWidth={2} /> Repris : l'agent a publié la rev {laterRevision}
+      </span>
+    {:else if needsAgent}
+      <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-warn">
+        <CircleDot size={14} strokeWidth={2} /> Exporté · prêt à transmettre
+      </span>
+      <span class="text-[12px] text-muted">Aucun agent n'a reçu ce retour automatiquement.</span>
+    {:else}
+      <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ok">
+        <CircleCheck size={14} strokeWidth={2} /> Décision enregistrée
+      </span>
+      <span class="text-[12px] text-muted">Rien n'a été mergé ni déployé.</span>
+    {/if}
+  </div>
+
+  <div class="flex flex-wrap items-center gap-1.5 border-t border-border px-4 py-2.5">
+    <button
+      class="inline-flex items-center gap-1.5 rounded-lg bg-text px-3 py-1.5 text-[12.5px] font-medium text-bg disabled:opacity-40"
+      disabled={!data}
+      onclick={() => data && copy(data.markdown, 'prompt')}
+    >
+      {#if copied === 'prompt'}<Check size={13} strokeWidth={2} /> Copié{:else}<Copy size={13} strokeWidth={1.75} /> Copier le prompt de reprise{/if}
+    </button>
+    <a class="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] hover:border-border-strong" href={api.downloadUrl(project, branch, 'decisions', decision.decision_id)} download>
+      <FileJson size={13} strokeWidth={1.75} /> decision.json
+    </a>
+    <a class="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] hover:border-border-strong" href={api.downloadUrl(project, branch, 'handoff', decision.decision_id)} download>
+      <Download size={13} strokeWidth={1.75} /> handoff.md
+    </a>
+    {#if data?.path}
+      <button class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] text-muted hover:text-text" onclick={() => copy(data!.path!, 'path')} title={data.path}>
+        {#if copied === 'path'}<Check size={13} strokeWidth={2} /> Chemin copié{:else}<FileText size={13} strokeWidth={1.75} /> Copier le chemin{/if}
+      </button>
+    {/if}
+    <button class="ml-auto inline-flex items-center gap-1 text-[12px] text-muted hover:text-text" onclick={() => (open = !open)}>
+      {open ? 'Masquer' : 'Aperçu'} <span class="transition {open ? 'rotate-180' : ''}"><ChevronDown size={13} /></span>
+    </button>
+  </div>
+
+  {#if error}<p class="border-t border-border px-4 py-2 text-[12px] text-ko">{error}</p>{/if}
+  {#if open && data}
+    <pre class="max-h-[420px] overflow-auto border-t border-border bg-code-bg px-4 py-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap">{data.markdown}</pre>
+    {#if data.generated}<p class="border-t border-border px-4 py-1.5 text-[11px] text-faint">Handoff reconstitué (aucun fichier enregistré pour cette décision).</p>{/if}
+  {/if}
+</div>

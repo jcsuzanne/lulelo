@@ -2,8 +2,11 @@
   import {
     GitBranch, Bot, Clock, ExternalLink, Sparkles, Image as ImageIcon, ImageOff, TriangleAlert, ListChecks,
     ChevronDown, FileText, FilePlus, FilePen, FileMinus, FileDiff, ArrowLeft, History, MessageSquare, Layers,
-    CircleCheck, CircleDashed, CircleX, Hand,
+    CircleCheck, CircleDashed, CircleX, Hand, MessageSquarePlus, Plus,
   } from '@lucide/svelte';
+  import DecisionComposer from './DecisionComposer.svelte';
+  import HandoffPanel from './HandoffPanel.svelte';
+  import { openScope, addItem } from '../lib/draft.svelte.ts';
   import Pill from './Pill.svelte';
   import Section from './Section.svelte';
   import CheckIcon from './CheckIcon.svelte';
@@ -23,8 +26,12 @@
   let viewer = $state<{ url: string; title: string; kind: 'image' | 'text' } | null>(null);
 
   $effect(() => {
-    api.review(project, branch).then((d) => (detail = d)).catch((e) => (error = (e as Error).message));
+    load();
   });
+
+  function load() {
+    return api.review(project, branch).then((d) => (detail = d)).catch((e) => (error = (e as Error).message));
+  }
 
   const entry = $derived(detail ? (detail.revisions.find((r) => r.n === rev) ?? detail.revisions.at(-1)) : undefined);
   const pkg = $derived(entry?.package);
@@ -64,6 +71,29 @@
   const FB_TONE = { required: 'ko', suggested: 'warn', question: 'accent' } as const;
   const DECISION_LABEL = { approved: 'Approuvée', changes_requested: 'Modifications demandées', rejected: 'Refusée' } as const;
   const DECISION_TONE = { approved: 'ok', changes_requested: 'warn', rejected: 'ko' } as const;
+
+  // Décision : uniquement sur la dernière révision, si elle est valide.
+  const latestN = $derived(detail?.revisions.at(-1)?.n);
+  const canDecide = $derived(!!pkg && entry?.n === latestN);
+  const currentDecision = $derived(detail?.decisions.filter((d) => d.revision === latestN).at(-1));
+  let composing = $state(false);
+  let openHandoff = $state<string | null>(null);
+
+  $effect(() => { if (canDecide && entry) openScope(`${project}/${branch}/${entry.n}`); });
+
+  function laterRevision(rev: number) {
+    return detail?.revisions.find((r) => r.n > rev)?.n;
+  }
+  async function decided() {
+    composing = false;
+    await load();
+    dispatchEvent(new CustomEvent('lulelo:changed'));
+    tick().then(() => document.getElementById('sec-decision')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+  function ask(link: Parameters<typeof addItem>[0]) {
+    if (currentDecision) composing = true;
+    addItem(link);
+  }
 
   // Sommaire + suivi de la zone visible
   const nav = $derived(entry?.package ? buildNav(entry) : []);
@@ -124,6 +154,11 @@
       <div class="flex flex-wrap items-baseline gap-x-2">
         <span class="font-medium">{c.label}</span>
         {#if c.ran_at}<span class="text-[11px] text-faint" title={fmtDate(c.ran_at)}>{relTime(c.ran_at)}</span>{/if}
+        {#if canDecide}
+          <button class="ask-btn ml-auto" title="Demande liée à cette preuve" onclick={() => ask({ related_check_id: c.id })}>
+            <MessageSquarePlus size={13} strokeWidth={1.75} />
+          </button>
+        {/if}
       </div>
       {#if c.command}<div class="mt-0.5"><code>{c.command}</code></div>{/if}
       {#if c.method}<div class="mt-0.5 text-[12px] text-muted">{c.method}</div>{/if}
@@ -290,11 +325,16 @@
                       <span class="font-mono text-[10.5px] break-all opacity-80">{d.path}</span>
                     </div>
                   {/if}
-                  <figcaption class="mt-1.5 text-[12px]">
-                    {d.caption}
+                  <figcaption class="mt-1.5 flex items-start gap-1 text-[12px]">
+                    <span class="min-w-0 flex-1">{d.caption}
                     <span class="block text-[11px] text-faint">
                       {#if d.viewport}{d.viewport.width}×{d.viewport.height}&nbsp;·&nbsp;{/if}rev {entry.n}
-                    </span>
+                    </span></span>
+                    {#if canDecide}
+                      <button class="ask-btn" title="Demande liée à cette capture" onclick={() => ask({ related_demonstration: d.path })}>
+                        <MessageSquarePlus size={13} strokeWidth={1.75} />
+                      </button>
+                    {/if}
                   </figcaption>
                 </figure>
               {/each}
@@ -391,12 +431,31 @@
     <!-- Décision -->
     <div class="mt-4">
       <Section id="sec-decision" title="Décision" icon={MessageSquare}>
-        <div class="flex flex-wrap items-center gap-2">
-          <button disabled class="rounded-lg bg-ok px-3 py-1.5 text-[13px] font-medium text-white opacity-40">Approuver</button>
-          <button disabled class="rounded-lg bg-warn px-3 py-1.5 text-[13px] font-medium text-white opacity-40">Demander des modifications</button>
-          <button disabled class="rounded-lg border border-ko px-3 py-1.5 text-[13px] font-medium text-ko opacity-40">Refuser</button>
-          <span class="text-[12px] text-faint">Saisie de décision : phase 3</span>
-        </div>
+        {#if canDecide && pkg && entry && currentDecision && !composing}
+          <div class="mb-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+            <Pill tone={DECISION_TONE[currentDecision.decision]}>{DECISION_LABEL[currentDecision.decision]}</Pill>
+            <span>rev {currentDecision.revision} · {relTime(currentDecision.created_at)} · <span class="font-mono">{currentDecision.decision_id}</span></span>
+          </div>
+          {#key currentDecision.decision_id}
+            <HandoffPanel {project} {branch} decision={currentDecision} />
+          {/key}
+          <button class="mt-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] text-muted hover:bg-surface-2 hover:text-text" onclick={() => (composing = true)}>
+            <Plus size={14} strokeWidth={1.75} /> Nouvelle décision sur la rev {entry.n}
+          </button>
+        {:else if canDecide && pkg && entry}
+          {#if composing}
+            <div class="mb-3 flex items-center justify-between text-[12px] text-muted">
+              <span>Remplace la décision précédente sur la rev {entry.n} (elle reste dans l'historique).</span>
+              <button class="hover:text-text" onclick={() => (composing = false)}>Annuler</button>
+            </div>
+          {/if}
+          <DecisionComposer {project} {branch} revision={entry.n} {pkg} ondecided={decided} />
+        {:else if latestN !== undefined}
+          <p class="text-muted">
+            Les décisions portent sur la dernière révision.
+            {#if entry?.n !== latestN}<a class="text-accent hover:underline" href={href(project, branch, latestN)}>Aller à la rev {latestN}</a>{:else}Cette révision est illisible : l'agent doit republier un paquet valide.{/if}
+          </p>
+        {/if}
 
         {#if detail.decisions.length || detail.decisionErrors.length}
           <h3 class="label-caps mt-5 mb-2">Historique</h3>
@@ -409,7 +468,7 @@
                   <span title={fmtDate(d.created_at)}>{relTime(d.created_at)}</span><span class="text-faint">·</span>
                   <span>{d.reviewer}</span>
                 </div>
-                {#if d.comment}<p class="mt-1.5">{d.comment}</p>{/if}
+                {#if d.comment}<p class="mt-1.5 whitespace-pre-wrap">{d.comment}</p>{/if}
                 {#if d.feedback.length}
                   <ul class="mt-2 space-y-1.5">
                     {#each d.feedback as f (f.id)}
@@ -427,6 +486,14 @@
                     {/each}
                   </ul>
                 {/if}
+                {#if !(canDecide && d.decision_id === currentDecision?.decision_id && !composing)}
+                  <button class="mt-2 text-[12px] text-muted hover:text-text" onclick={() => (openHandoff = openHandoff === d.decision_id ? null : d.decision_id)}>
+                    {openHandoff === d.decision_id ? 'Masquer le handoff' : 'Voir le handoff'}
+                  </button>
+                  {#if openHandoff === d.decision_id}
+                    <div class="mt-2"><HandoffPanel {project} {branch} decision={d} laterRevision={laterRevision(d.revision)} /></div>
+                  {/if}
+                {/if}
               </li>
             {/each}
           </ol>
@@ -434,7 +501,7 @@
             <p class="mt-2 text-[12px] text-ko">Décision illisible <span class="font-mono">{de.file}</span> : {de.message}</p>
           {/each}
         {:else}
-          <p class="mt-3 text-[12px] text-muted">Aucune décision pour l'instant.</p>
+          <p class="mt-4 text-[12px] text-faint">Aucune décision pour l'instant.</p>
         {/if}
       </Section>
     </div>
@@ -443,7 +510,7 @@
 {#if pkg && entry}
   <aside class="max-xl:hidden">
     <div class="sticky top-7 max-h-[calc(100vh-56px)] overflow-y-auto pb-6">
-      <ReviewRail {nav} {active} {pkg} artifacts={entry.artifacts} onjump={jump} ondiff={(ref) => open(ref, 'text')} />
+      <ReviewRail {nav} {active} {pkg} artifacts={entry.artifacts} onjump={jump} ondiff={(ref) => open(ref, 'text')} onask={canDecide ? (path) => ask({ related_file: path }) : undefined} />
     </div>
   </aside>
 {/if}
@@ -454,5 +521,7 @@
 {/if}
 
 <style>
+  :global(.ask-btn) { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--faint); flex-shrink: 0; }
+  :global(.ask-btn:hover) { color: var(--accent); background: var(--accent-soft); }
   :global(li.flash) { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
 </style>

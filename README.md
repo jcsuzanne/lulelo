@@ -4,7 +4,7 @@ Espace local de revue pour le travail d'agents de code. L'agent publie un **paqu
 
 Tout est local : pas de compte, pas de service distant, pas de télémétrie. Le serveur écoute uniquement sur `127.0.0.1`.
 
-> État : **phase 2** — lecture des revues, import et publication de paquets, démo. La saisie de décision et l'export du handoff arrivent en phase 3.
+> État : **phase 3** — revue, import/publication, décisions et handoff de reprise. Reste la phase 4 : skill Claude Code `/publish-review` et finitions.
 
 ## Démarrer
 
@@ -18,7 +18,7 @@ pnpm build && pnpm start   # version construite, sans Vite
 pnpm test     # tests ciblés : contrat, sécurité des chemins, publication
 ```
 
-Options : `--root <dossier>` (ou `LULELO_ROOT`), `--port <n>` (ou `LULELO_PORT`), `--demo`.
+Options : `--root <dossier>` (ou `LULELO_ROOT`), `--port <n>` (ou `LULELO_PORT`), `--reviewer <nom>` (ou `LULELO_REVIEWER`, défaut `local-user`), `--demo`.
 
 Dans l'interface : **Importer** (dossier de paquet ou `manifest.json` seul) et **Démo** (ajoute des revues fictives dans la racine courante, retirables en un clic : seuls les projets marqués `.lulelo-demo` sont supprimés).
 
@@ -38,10 +38,20 @@ Le paquet est validé, placé dans `<racine>/<projet>/<branche>/revisions/<n>/` 
   revisions/<n>/manifest.json     paquet publié par l'agent (révision n)
   revisions/<n>/artifacts/        captures, sorties de commandes, diffs
   decisions/<decision-id>.json    décisions du reviewer
-  handoff/rev-<n>.md              prompt de reprise (phase 3)
+  handoff/<decision-id>.md        prompt de reprise pour l'agent
 ```
 
 `<projet>` et `<branche>` : lettres, chiffres, `.`, `_`, `-` (une branche `feature/x` devient `feature--x`). Une nouvelle révision ne remplace jamais la précédente.
+
+## Boucle de reprise
+
+1. L'agent publie la révision *n* (`lulelo publish`).
+2. Dans lulelo : demandes liées à une preuve, une capture ou un fichier (icône 💬+ sur chaque élément), puis **Approuver**, **Demander des modifications** (au moins une demande) ou **Refuser** (raison obligatoire). Le brouillon survit au rechargement.
+3. lulelo écrit `decisions/decision-NNN.json` (demandes `fb-NNN`, numérotées sur toute la revue) et `handoff/decision-NNN.md`.
+4. **Copier le prompt de reprise** et le coller à l'agent. lulelo ne transmet rien lui-même : l'état reste « prêt à transmettre » jusqu'à ce qu'une révision suivante apparaisse (« Repris »).
+5. L'agent publie la révision *n+1* avec `changes_since_previous` et `feedback_responses` ; lulelo affiche ce qui est résolu, ouvert ou décliné.
+
+Une décision ne porte que sur la dernière révision valide. Elle est consultative : aucun merge, commit ni déploiement.
 
 ## Contrat
 
