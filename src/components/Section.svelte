@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Snippet, Component } from 'svelte';
-  let { title, icon: Icon, count, children, aside }: {
-    title: string; icon?: Component<{ size?: number; strokeWidth?: number }>; count?: number; children: Snippet; aside?: Snippet;
+  let { id, title, icon: Icon, count, children, aside }: {
+    id?: string; title: string; icon?: Component<{ size?: number; strokeWidth?: number }>; count?: number; children: Snippet; aside?: Snippet;
   } = $props();
 </script>
 
-<section class="card p-5">
+<section {id} data-nav={id ? "" : undefined} class="card scroll-mt-16 p-5">
   <header class="mb-3.5 flex items-center gap-2">
     {#if Icon}<span class="text-muted"><Icon size={14} strokeWidth={1.75} /></span>{/if}
     <h2 class="label-caps">{title}</h2>

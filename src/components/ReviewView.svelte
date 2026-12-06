@@ -8,9 +8,12 @@
   import Section from './Section.svelte';
   import CheckIcon from './CheckIcon.svelte';
   import ArtifactViewer from './ArtifactViewer.svelte';
+  import ReviewRail from './ReviewRail.svelte';
+  import { tick } from 'svelte';
+  import { buildNav } from '../lib/nav.ts';
   import { api } from '../lib/api.ts';
   import { href } from '../lib/router.svelte.ts';
-  import { fmtDate, relTime, fmtBytes, REVIEW_STATUS, CHECK_STATUS, SEVERITY, PLATFORM } from '../lib/format.ts';
+  import { fmtDate, relTime, fmtBytes, REVIEW_STATUS, CHECK_STATUS, SEVERITY, PLATFORM, TONE } from '../lib/format.ts';
   import type { ReviewDetail, ReviewPackage, FeedbackItem, ArtifactInfo } from '../../shared/types.ts';
 
   let { project, branch, rev }: { project: string; branch: string; rev?: number } = $props();
@@ -62,6 +65,44 @@
   const DECISION_LABEL = { approved: 'Approuvée', changes_requested: 'Modifications demandées', rejected: 'Refusée' } as const;
   const DECISION_TONE = { approved: 'ok', changes_requested: 'warn', rejected: 'ko' } as const;
 
+  // Sommaire + suivi de la zone visible
+  const nav = $derived(entry?.package ? buildNav(entry) : []);
+  let active = $state<string | null>(null);
+  let rootEl = $state<HTMLElement>();
+
+  $effect(() => {
+    void entry?.n;
+    if (!rootEl || !pkg) return;
+    const scroller = rootEl.closest('main');
+    if (!scroller) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const els = [...rootEl!.querySelectorAll<HTMLElement>('[data-nav]')];
+      if (!els.length) return;
+      const top = scroller.getBoundingClientRect().top + 120;
+      const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
+      let cur = els[0].id;
+      for (const el of els) if (el.getBoundingClientRect().top <= top) cur = el.id;
+      active = atBottom ? els.at(-1)!.id : cur;
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    tick().then(update);
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => { scroller.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
+  });
+
+  function jump(id: string) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const isCheck = id.startsWith('chk-');
+    el.scrollIntoView({ behavior: 'smooth', block: isCheck ? 'center' : 'start' });
+    if (isCheck) {
+      el.classList.add('flash');
+      setTimeout(() => el.classList.remove('flash'), 1400);
+    }
+  }
+
   function fileIcon(s: string) { return s === 'added' ? FilePlus : s === 'deleted' ? FileMinus : FilePen; }
 </script>
 
@@ -73,7 +114,7 @@
 
 {#snippet checkRow(c: ReviewPackage['checks'][number])}
   {@const a = art(c.evidence_ref)}
-  <li class="grid grid-cols-[112px_1fr] gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0 max-sm:grid-cols-1">
+  <li id="chk-{c.id}" class="grid scroll-mt-20 grid-cols-[112px_1fr] gap-x-4 gap-y-1 rounded-lg py-3 transition-colors first:pt-0 last:pb-0 max-sm:grid-cols-1">
     <div>
       <Pill tone={CHECK_STATUS[c.status].tone} dashed={c.status === 'not_run'}>
         <CheckIcon status={c.status} size={12} /> {CHECK_STATUS[c.status].label}
@@ -102,7 +143,8 @@
   </li>
 {/snippet}
 
-<div class="mx-auto max-w-[980px] px-5 pt-5 pb-16 md:px-8 md:pt-7">
+<div bind:this={rootEl} class="mx-auto grid max-w-[1320px] gap-10 px-5 pt-5 pb-16 md:px-8 md:pt-7 xl:grid-cols-[minmax(0,1fr)_230px]">
+<div class="min-w-0">
   <a href="#/" class="mb-4 inline-flex items-center gap-1 text-muted md:hidden"><ArrowLeft size={14} /> Revues</a>
 
   {#if error}
@@ -147,6 +189,18 @@
       {/if}
     </header>
 
+    {#if pkg && entry && nav.length}
+      <nav class="sticky top-0 z-10 -mx-5 mt-4 flex gap-1 overflow-x-auto border-b border-border bg-bg/85 px-5 py-2 backdrop-blur md:-mx-8 md:px-8 xl:hidden" aria-label="Sommaire">
+        {#each nav as item (item.id)}
+          <button onclick={() => jump(item.id)}
+            class="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] transition-colors {active === item.id ? 'bg-text text-bg' : 'text-muted hover:bg-surface-2 hover:text-text'}">
+            {item.label}
+            {#each item.badges as b}<span class="rounded-full px-1 text-[10px] font-medium {TONE[b.tone]}">{b.text}</span>{/each}
+          </button>
+        {/each}
+      </nav>
+    {/if}
+
     {#if entry && !pkg}
       <!-- Révision invalide -->
       <section class="mt-6 rounded-xl border border-ko/30 bg-ko-soft p-5">
@@ -160,7 +214,7 @@
     {:else if pkg && entry}
       <!-- Changements depuis la révision précédente -->
       {#if entry.n > 1}
-        <section class="mt-6 rounded-xl border border-accent/25 bg-accent-soft/60 p-4">
+        <section id="sec-delta" data-nav class="mt-6 scroll-mt-16 rounded-xl border border-accent/25 bg-accent-soft/60 p-4">
           <div class="flex items-center gap-2 text-[12px] font-medium text-accent"><History size={13} strokeWidth={1.75} /> Depuis rev {entry.n - 1} <span class="font-normal text-muted">· déclaré par l'agent</span></div>
           {#if pkg.changes_since_previous}
             <p class="mt-1.5">{pkg.changes_since_previous.summary}</p>
@@ -192,7 +246,7 @@
 
       <div class="mt-4 flex flex-col gap-4">
         <!-- Résultat -->
-        <Section title="Résultat" icon={Sparkles}>
+        <Section id="sec-result" title="Résultat" icon={Sparkles}>
           <div class="grid gap-6 md:grid-cols-[1.2fr_1fr]">
             <div>
               <p class="text-[15px] leading-relaxed">{pkg.change.intent}</p>
@@ -215,7 +269,7 @@
         </Section>
 
         <!-- Démonstration -->
-        <Section title="Démonstration" icon={ImageIcon} count={pkg.demonstrations.length}>
+        <Section id="sec-demo" title="Démonstration" icon={ImageIcon} count={pkg.demonstrations.length}>
           {#if pkg.demonstrations.length === 0}
             <p class="text-muted">Aucune capture fournie par l'agent pour cette révision.</p>
           {:else}
@@ -249,7 +303,7 @@
         </Section>
 
         <!-- À examiner -->
-        <Section title="À examiner" icon={Hand} count={pkg.uncertainties.length + pkg.known_limits.length}>
+        <Section id="sec-review" title="À examiner" icon={Hand} count={pkg.uncertainties.length + pkg.known_limits.length}>
           {#if pkg.uncertainties.length === 0 && pkg.known_limits.length === 0}
             <p class="text-muted">L'agent ne signale ni incertitude ni limite.</p>
           {:else}
@@ -271,7 +325,7 @@
         </Section>
 
         <!-- Preuves -->
-        <Section title="Preuves" icon={ListChecks} count={pkg.checks.length}>
+        <Section id="sec-checks" title="Preuves" icon={ListChecks} count={pkg.checks.length}>
           {#snippet aside()}
             <div class="flex items-center gap-3 text-[11px] text-muted">
               <span class="inline-flex items-center gap-1 text-ok"><CircleCheck size={11} /> {pkg.checks.filter((c) => c.status === 'passed').length}</span>
@@ -294,15 +348,16 @@
         </Section>
 
         <!-- Détails techniques -->
-        <details class="card group">
+        <details id="sec-tech" data-nav class="card group scroll-mt-16">
           <summary class="flex cursor-pointer list-none items-center gap-2 p-5 select-none">
             <span class="text-muted"><FileDiff size={14} strokeWidth={1.75} /></span>
-            <span class="label-caps">Détails techniques</span>
+            <span class="label-caps">Notes & détails techniques</span>
             <span class="text-[11px] text-faint">{pkg.change.files.length} fichier{pkg.change.files.length > 1 ? 's' : ''}</span>
             <span class="ml-auto text-muted transition group-open:rotate-180"><ChevronDown size={15} strokeWidth={1.75} /></span>
           </summary>
           <div class="border-t border-border px-5 pt-3 pb-5">
-            <ul class="divide-y divide-border">
+            <p class="hidden text-[12px] text-faint xl:block">Fichiers modifiés et commandes : panneau de droite.</p>
+            <ul class="divide-y divide-border xl:hidden">
               {#each pkg.change.files as f}
                 {@const Icon = fileIcon(f.status)}
                 {@const a = art(f.diff_ref)}
@@ -335,7 +390,7 @@
 
     <!-- Décision -->
     <div class="mt-4">
-      <Section title="Décision" icon={MessageSquare}>
+      <Section id="sec-decision" title="Décision" icon={MessageSquare}>
         <div class="flex flex-wrap items-center gap-2">
           <button disabled class="rounded-lg bg-ok px-3 py-1.5 text-[13px] font-medium text-white opacity-40">Approuver</button>
           <button disabled class="rounded-lg bg-warn px-3 py-1.5 text-[13px] font-medium text-white opacity-40">Demander des modifications</button>
@@ -385,7 +440,19 @@
     </div>
   {/if}
 </div>
+{#if pkg && entry}
+  <aside class="max-xl:hidden">
+    <div class="sticky top-7 max-h-[calc(100vh-56px)] overflow-y-auto pb-6">
+      <ReviewRail {nav} {active} {pkg} artifacts={entry.artifacts} onjump={jump} ondiff={(ref) => open(ref, 'text')} />
+    </div>
+  </aside>
+{/if}
+</div>
 
 {#if viewer}
   <ArtifactViewer {...viewer} onclose={() => (viewer = null)} />
 {/if}
+
+<style>
+  :global(li.flash) { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
+</style>
