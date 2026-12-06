@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lulelo.local/schema/decision.v1.json",
+  "title": "Décision de revue lulelo v1",
+  "description": "Écrite par lulelo dans <racine>/<projet>/<branche>/decisions/<decision_id>.json.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "review_id",
+    "revision",
+    "decision_id",
+    "decision",
+    "created_at",
+    "reviewer",
+    "feedback"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.\\d+$"
+    },
+    "review_id": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "decision_id": {
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "approved",
+        "changes_requested",
+        "rejected"
+      ],
+      "description": "Consultatif : n'entraîne ni merge ni déploiement."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reviewer": {
+      "type": "string"
+    },
+    "comment": {
+      "type": "string"
+    },
+    "feedback": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "severity"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "required",
+              "suggested",
+              "question"
+            ]
+          },
+          "related_check_id": {
+            "type": "string"
+          },
+          "related_file": {
+            "type": "string"
+          },
+          "related_demonstration": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,2 @@
+$ shopify theme check
+0 offenses found in 87 files

@@ -1,0 +1,3 @@
+$ npm run lint
+> eslint resources/js
+✓ 0 problems

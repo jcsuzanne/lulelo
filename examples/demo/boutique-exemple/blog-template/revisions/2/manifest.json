@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "review_id": "boutique-exemple/blog-template",
+  "revision": 2,
+  "created_at": "2026-12-05T16:05:00Z",
+  "project": { "name": "Boutique Exemple", "platform": "shopify", "root_label": "boutique-exemple" },
+  "source": { "branch": "blog-template", "worktree": "../boutique-exemple-blog", "commit": "d4e5f6a" },
+  "agent": { "id": "claude-code", "name": "Claude Code", "run_id": "demo-run-002" },
+  "change": {
+    "title": "Template blog — listing et article",
+    "intent": "Permettre aux visiteurs de parcourir les articles par catégorie et de lire un article au même rythme éditorial que le reste du site.",
+    "summary": "Le listing filtre les articles côté client, sans rechargement. Le gabarit article réutilise le snippet render-image et la typographie existante.",
+    "built": ["Listing avec filtre par catégorie", "Carte article (image, catégorie, titre, date)", "Gabarit article : blocs texte, image, citation", "Bouton « charger plus »"],
+    "files": [
+      { "path": "sections/blog-listing.liquid", "status": "added" },
+      { "path": "sections/article-main.liquid", "status": "added" },
+      { "path": "snippets/card-article.liquid", "status": "added", "diff_ref": "artifacts/card-article.diff" },
+      { "path": "resources/js/pieces/BlogFilter.js", "status": "modified", "diff_ref": "artifacts/blog-filter.diff" }
+    ]
+  },
+  "preview_url": "http://127.0.0.1:9292/blogs/journal",
+  "demonstrations": [
+    { "type": "screenshot", "path": "artifacts/listing-mobile.png", "caption": "Listing · mobile · gap 16 px", "viewport": { "width": 390, "height": 844 }, "url": "http://127.0.0.1:9292/blogs/journal" },
+    { "type": "screenshot", "path": "artifacts/article-desktop.png", "caption": "Article · desktop (inchangé)", "viewport": { "width": 1440, "height": 900 } }
+  ],
+  "checks": [
+    { "id": "build", "label": "Build Vite", "kind": "automatic", "status": "passed", "command": "pnpm build", "summary": "Aucune erreur", "ran_at": "2026-12-05T16:01:00Z", "evidence_ref": "artifacts/build.txt" },
+    { "id": "theme-check", "label": "Theme check", "kind": "automatic", "status": "passed", "command": "shopify theme check", "summary": "0 erreur", "ran_at": "2026-12-05T16:02:00Z", "evidence_ref": "artifacts/theme-check.txt" },
+    { "id": "visual", "label": "Rendu conforme à la maquette", "kind": "manual", "status": "needs_review", "method": "Comparer les captures à la maquette", "summary": "Nouvelle capture mobile jointe" },
+    { "id": "keyboard", "label": "Navigation clavier du filtre", "kind": "manual", "status": "not_run", "method": "Tab / Entrée / Échap sur le filtre" },
+    { "id": "ios-safari", "label": "Safari iOS", "kind": "manual", "status": "not_run", "method": "Appareil réel ou simulateur" }
+  ],
+  "uncertainties": [
+    { "severity": "medium", "title": "Navigation clavier du filtre", "description": "Toujours non vérifiée par l'agent." },
+    { "severity": "question", "title": "Articles sans image", "description": "Le fallback actuel affiche une couleur de fond. À valider ?" }
+  ],
+  "known_limits": ["La pagination « charger plus » n'est pas testée au-delà de 3 pages."],
+  "agent_notes": "Capture « filtre ouvert » retirée : elle n'avait jamais été produite en rev 1.",
+  "changes_since_previous": {
+    "summary": "Corrections demandées en rev 1.",
+    "items": ["Erreurs theme check corrigées (nom de snippet, balise if non fermée)", "Gap entre cartes mobile passé à 16 px", "Capture mobile refaite"]
+  },
+  "feedback_responses": [
+    { "feedback_id": "fb-001", "status": "resolved", "note": "Snippet renommé, balise fermée." },
+    { "feedback_id": "fb-002", "status": "resolved", "note": "gap-4 en mobile, gap-7 à partir de md." }
+  ]
+}

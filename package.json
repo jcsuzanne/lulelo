@@ -1,0 +1,34 @@
+{
+  "name": "lulelo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Espace local de revue pour le travail d'agents de code",
+  "bin": {
+    "lulelo": "./bin/lulelo.ts"
+  },
+  "scripts": {
+    "dev": "node bin/lulelo.ts --dev",
+    "demo": "node bin/lulelo.ts --dev --root examples/demo",
+    "build": "vite build",
+    "start": "node bin/lulelo.ts",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@lucide/svelte": "^1.88.0",
+    "svelte": "^5.60.2"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "svelte-check": "^4.7.9",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1"
+  }
+}

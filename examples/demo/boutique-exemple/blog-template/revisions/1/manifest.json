@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "review_id": "boutique-exemple/blog-template",
+  "revision": 1,
+  "created_at": "2026-12-05T13:20:00Z",
+  "project": { "name": "Boutique Exemple", "platform": "shopify", "root_label": "boutique-exemple" },
+  "source": { "branch": "blog-template", "worktree": "../boutique-exemple-blog", "commit": "a1b2c3d" },
+  "agent": { "id": "claude-code", "name": "Claude Code", "run_id": "demo-run-001" },
+  "change": {
+    "title": "Template blog — listing et article",
+    "intent": "Permettre aux visiteurs de parcourir les articles par catégorie et de lire un article au même rythme éditorial que le reste du site.",
+    "summary": "Le listing filtre les articles côté client, sans rechargement. Le gabarit article réutilise le snippet render-image et la typographie existante.",
+    "built": ["Listing avec filtre par catégorie", "Carte article (image, catégorie, titre, date)", "Gabarit article : blocs texte, image, citation", "Bouton « charger plus »"],
+    "files": [
+      { "path": "sections/blog-listing.liquid", "status": "added" },
+      { "path": "sections/article-main.liquid", "status": "added" },
+      { "path": "snippets/card-article.liquid", "status": "added" },
+      { "path": "resources/js/pieces/BlogFilter.js", "status": "modified", "diff_ref": "artifacts/blog-filter.diff" }
+    ]
+  },
+  "preview_url": "http://127.0.0.1:9292/blogs/journal",
+  "demonstrations": [
+    { "type": "screenshot", "path": "artifacts/listing-mobile.png", "caption": "Listing · mobile", "viewport": { "width": 390, "height": 844 }, "url": "http://127.0.0.1:9292/blogs/journal" },
+    { "type": "screenshot", "path": "artifacts/article-desktop.png", "caption": "Article · desktop", "viewport": { "width": 1440, "height": 900 } },
+    { "type": "screenshot", "path": "artifacts/filter-open.png", "caption": "Filtre ouvert · mobile", "viewport": { "width": 390, "height": 844 } }
+  ],
+  "checks": [
+    { "id": "build", "label": "Build Vite", "kind": "automatic", "status": "passed", "command": "pnpm build", "summary": "Aucune erreur", "ran_at": "2026-12-05T13:12:00Z", "evidence_ref": "artifacts/build.txt" },
+    { "id": "theme-check", "label": "Theme check", "kind": "automatic", "status": "failed", "command": "shopify theme check", "summary": "2 erreurs dans sections/blog-listing.liquid", "ran_at": "2026-12-05T13:13:00Z", "evidence_ref": "artifacts/theme-check.txt" },
+    { "id": "visual", "label": "Rendu conforme à la maquette", "kind": "manual", "status": "needs_review", "method": "Comparer les captures à la maquette", "summary": "Captures jointes, comparaison humaine requise" },
+    { "id": "keyboard", "label": "Navigation clavier du filtre", "kind": "manual", "status": "not_run", "method": "Tab / Entrée / Échap sur le filtre" },
+    { "id": "ios-safari", "label": "Safari iOS", "kind": "manual", "status": "not_run", "method": "Appareil réel ou simulateur" }
+  ],
+  "uncertainties": [
+    { "severity": "medium", "title": "Espacement mobile des cartes", "description": "Écart possible avec la maquette sous 400 px de large." },
+    { "severity": "medium", "title": "Navigation clavier du filtre", "description": "Le parcours clavier complet n'a pas été vérifié." },
+    { "severity": "question", "title": "Articles sans image", "description": "Le fallback actuel affiche une couleur de fond. À valider ?" }
+  ],
+  "known_limits": ["La pagination « charger plus » n'est pas testée au-delà de 3 pages."],
+  "agent_notes": "Évite la propriété native `hidden` dans la Piece BlogFilter (conflit avec HTMLElement) : utilise data-hidden."
+}

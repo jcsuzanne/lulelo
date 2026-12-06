@@ -1,0 +1,5 @@
+$ shopify theme check
+sections/blog-listing.liquid:42 [error] MissingTemplate: snippets/card-artcle.liquid does not exist
+sections/blog-listing.liquid:58 [error] LiquidHTMLSyntaxError: Unclosed tag 'if'
+
+2 offenses found in 1 file (2 errors)

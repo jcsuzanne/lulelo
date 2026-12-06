@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "review_id": "boutique-exemple/blog-template",
+  "revision": 1,
+  "decision_id": "decision-001",
+  "decision": "changes_requested",
+  "created_at": "2026-12-05T14:02:00Z",
+  "reviewer": "local-user",
+  "comment": "Bonne base. Deux points avant de valider.",
+  "feedback": [
+    { "id": "fb-001", "text": "Corriger les 2 erreurs theme check dans blog-listing.", "severity": "required", "related_check_id": "theme-check" },
+    { "id": "fb-002", "text": "Gap entre cartes en mobile : 16 px comme la maquette.", "severity": "suggested", "related_demonstration": "artifacts/listing-mobile.png" }
+  ]
+}

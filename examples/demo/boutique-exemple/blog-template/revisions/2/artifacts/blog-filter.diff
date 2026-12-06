@@ -1,0 +1,11 @@
+--- a/resources/js/pieces/BlogFilter.js
++++ b/resources/js/pieces/BlogFilter.js
+@@ -12,9 +12,12 @@ export class BlogFilter extends Piece {
+   filter(category) {
+-    this.items.forEach(el => el.hidden = true)
++    this.items.forEach(el => {
++      const match = category === 'all' || el.dataset.category === category
++      el.toggleAttribute('data-hidden', !match)
++    })
++    this.emit('filtered', { category })
+   }

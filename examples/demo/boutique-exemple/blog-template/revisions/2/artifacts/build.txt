@@ -1,0 +1,6 @@
+$ pnpm build
+vite v7 building for production...
+✓ 214 modules transformed.
+assets/theme.css   48.2 kB
+assets/theme.js    96.7 kB
+✓ built in 3.41s

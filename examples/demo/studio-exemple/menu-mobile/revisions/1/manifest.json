@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "review_id": "studio-exemple/menu-mobile",
+  "revision": 1,
+  "created_at": "2026-12-06T09:40:00Z",
+  "project": { "name": "Studio Exemple", "platform": "wordpress-timber-tailwind", "root_label": "studio-exemple" },
+  "source": { "branch": "menu-mobile" },
+  "agent": { "id": "claude-code", "name": "Claude Code", "run_id": "demo-run-010" },
+  "change": {
+    "title": "Menu mobile plein écran",
+    "intent": "Rendre les rubriques et la recherche accessibles en un geste sur mobile.",
+    "summary": "Le burger ouvre un menu plein écran avec les rubriques principales et un champ de recherche. Fermeture par la croix ou Échap.",
+    "built": ["Menu plein écran (Twig + Tailwind)", "Recherche intégrée", "Blocage du scroll de fond"],
+    "files": [
+      { "path": "views/partials/menu-mobile.twig", "status": "added" },
+      { "path": "resources/js/components/MenuMobile.js", "status": "added" },
+      { "path": "resources/css/components/menu.css", "status": "modified" }
+    ]
+  },
+  "demonstrations": [
+    { "type": "screenshot", "path": "artifacts/menu-open.png", "caption": "Menu ouvert · mobile", "viewport": { "width": 390, "height": 844 } }
+  ],
+  "checks": [
+    { "id": "lint", "label": "Lint JS", "kind": "automatic", "status": "passed", "command": "npm run lint", "summary": "0 problème", "ran_at": "2026-12-06T09:35:00Z", "evidence_ref": "artifacts/lint.txt" },
+    { "id": "build", "label": "Build", "kind": "automatic", "status": "not_run", "command": "npm run build", "summary": "Non lancé : serveur de dev en cours" },
+    { "id": "focus", "label": "Focus après fermeture", "kind": "manual", "status": "needs_review", "method": "Ouvrir / fermer au clavier" }
+  ],
+  "uncertainties": [
+    { "severity": "high", "title": "Capture absente", "description": "La capture déclarée n'a pas été écrite (erreur d'outil). Vérifier le rendu soi-même." }
+  ],
+  "known_limits": []
+}

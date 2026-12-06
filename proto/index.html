@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Review — proto animé</title>
+<style>
+  :root{--bg:#f6f5f2;--panel:#fff;--ink:#1b1b1b;--mute:#6b6b6b;--line:#e4e2dc;
+    --ok:#1f7a3a;--okb:#e5f4ea;--ko:#b42318;--kob:#fde8e6;--nr:#5b5b5b;--nrb:#ececec;--rv:#9a6200;--rvb:#fdf1d8;--acc:#2f4bd8}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font:14px/1.45 ui-sans-serif,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column}
+  .player{background:#1b1b1b;color:#fff;padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .player button{background:#2c2c2c;color:#fff;border:1px solid #444;border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit}
+  .player button:hover{border-color:#888}
+  .player .step{font:12px ui-monospace,Menlo,monospace;color:#aaa;min-width:48px}
+  .player .cap{flex:1;min-width:260px;font-size:15px}
+  .player .tag{font-size:11px;color:#888}
+  .bar{height:3px;background:#333}.bar i{display:block;height:100%;background:#7ea0ff;width:0;transition:width .3s}
+  .app{flex:1;display:grid;grid-template-columns:290px 1fr 380px;min-height:0}
+  aside,main,.term{overflow:auto}
+  aside{border-right:1px solid var(--line);background:var(--panel);padding:14px;display:flex;flex-direction:column;gap:10px}
+  aside h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:8px 0 0}
+  .col{display:flex;flex-direction:column;gap:8px;min-height:6px}
+  .empty-col{font-size:12px;color:#aaa;font-style:italic}
+  button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 10px;cursor:pointer}
+  button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .rev-item{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:4px;background:#fff}
+  .rev-item.active{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+  .rev-item .t{font-weight:600}
+  .rev-item.dim{opacity:.55}
+  .meta{color:var(--mute);font-size:12px}
+  .pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;white-space:nowrap}
+  .s-todo{background:#e8ecff;color:var(--acc)} .s-changes{background:var(--rvb);color:var(--rv)}
+  .s-ok{background:var(--okb);color:var(--ok)} .s-ko{background:var(--kob);color:var(--ko)}
+  .c-passed{background:var(--okb);color:var(--ok)} .c-failed{background:var(--kob);color:var(--ko)}
+  .c-not_run{background:var(--nrb);color:var(--nr);border:1px dashed #999} .c-needs_review{background:var(--rvb);color:var(--rv)}
+  main{padding:18px 24px 80px}
+  .placeholder{height:100%;display:grid;place-items:center;color:#aaa;text-align:center}
+  header.rh{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+  header.rh h1{margin:4px 0;font-size:21px}
+  .revs{display:flex;gap:4px} .revs span{border:1px solid var(--line);border-radius:6px;padding:4px 9px;font-size:13px;background:#fff}
+  .revs span.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:12px;transition:box-shadow .3s}
+  section h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);display:flex;gap:8px;align-items:center}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  ul.built{margin:6px 0 0;padding-left:18px}
+  .shots{display:flex;gap:12px;flex-wrap:wrap}
+  .shot{width:130px}.shot .img{height:220px;border-radius:8px;background:repeating-linear-gradient(45deg,#eee,#eee 10px,#f7f7f7 10px,#f7f7f7 20px);display:grid;place-items:center;color:var(--mute);font-size:12px;text-align:center;border:1px solid var(--line)}
+  .shot.desk{width:260px}.shot.desk .img{height:150px}
+  .unc{display:grid;gap:8px}.unc div{border-left:3px solid var(--rv);padding:3px 10px}.unc div.high{border-color:var(--ko)}
+  table{width:100%;border-collapse:collapse} td{padding:7px 6px;border-top:1px solid var(--line);vertical-align:top}
+  tr{transition:background .4s}
+  code{font:12px ui-monospace,Menlo,monospace;background:#f2f1ed;padding:1px 4px;border-radius:4px}
+  .delta{background:#eef2ff;border:1px solid #cfd6ff;border-radius:8px;padding:10px 12px;margin-top:12px}
+  .delta li{margin:2px 0}
+  .fb-list{display:grid;gap:6px;margin:4px 0 8px}
+  .fb{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:7px 8px;animation:pop .35s}
+  .fb .res{font-size:11px;font-weight:600;color:var(--ok)}
+  .fb-new{display:grid;grid-template-columns:1fr 110px 170px auto;gap:6px}
+  input,select{font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%;background:#fff}
+  .decide{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .decide .a{background:var(--ok);color:#fff;border-color:var(--ok)}
+  .decide .c{background:var(--rv);color:#fff;border-color:var(--rv)}
+  .decide .r{background:#fff;color:var(--ko);border-color:var(--ko)}
+  .decide button.pressed{transform:scale(.94);box-shadow:0 0 0 4px rgba(0,0,0,.12)}
+  .note{font-size:11px;color:var(--acc);font-style:italic;margin-top:6px}
+  .sync{display:flex;gap:8px;align-items:center;padding:9px 10px;border-radius:8px;background:var(--rvb);color:var(--rv);font-weight:600;flex-wrap:wrap}
+  .sync.done{background:var(--okb);color:var(--ok)}
+  pre{font:12px/1.5 ui-monospace,Menlo,monospace;background:#1b1b1b;color:#eaeaea;padding:12px;border-radius:8px;overflow:auto;white-space:pre-wrap;margin:10px 0 0}
+  .hist div{padding:5px 0;border-top:1px solid var(--line);font-size:13px}
+  .term{background:#121212;color:#d8d8d8;font:12px/1.6 ui-monospace,Menlo,monospace;padding:12px 14px;border-left:1px solid #000;transition:box-shadow .3s}
+  .term .head{color:#888;border-bottom:1px solid #2a2a2a;padding-bottom:6px;margin-bottom:8px;font-family:ui-sans-serif,system-ui;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  .term .l{white-space:pre-wrap}
+  .term .u{color:#7ea0ff}.term .ok{color:#7ee2a0}.term .ko{color:#ff9a8f}.term .d{color:#777}
+  .hl{box-shadow:0 0 0 3px #7ea0ff,0 0 0 8px rgba(126,160,255,.25)!important;position:relative}
+  .flash-ko{background:var(--kob)!important}.flash-ok{background:var(--okb)!important}
+  .enter{animation:enter .5s ease-out}
+  @keyframes enter{from{opacity:0;transform:translateY(-12px) scale(.97)}to{opacity:1;transform:none}}
+  @keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:.3s;pointer-events:none;z-index:9}
+  .toast.on{opacity:1;transform:translateX(-50%)}
+  .caret::after{content:'▍';animation:blink 1s steps(1) infinite;color:#7ea0ff}
+  @keyframes blink{50%{opacity:0}}
+  @media (max-width:1100px){.app{grid-template-columns:240px 1fr}.term{grid-column:1/-1;max-height:260px}}
+  @media (max-width:760px){.app{grid-template-columns:1fr}.grid2,.fb-new{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="player">
+  <button id="bPrev" title="Étape précédente">◀</button>
+  <button id="bPlay" style="min-width:90px">⏸ Pause</button>
+  <button id="bNext" title="Étape suivante">▶</button>
+  <button id="bReset" title="Recommencer">↺</button>
+  <span class="step" id="stepN"></span>
+  <span class="cap" id="cap"></span>
+  <span class="tag">PROTO — données fictives</span>
+</div>
+<div class="bar"><i id="prog"></i></div>
+
+<div class="app">
+  <aside>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button>Ouvrir un paquet…</button><button>Démo</button></div>
+    <h2>À examiner</h2><div class="col" id="colTodo"></div>
+    <h2>Modifications demandées</h2><div class="col" id="colChanges"></div>
+    <h2>Clôturées</h2><div class="col" id="colClosed"></div>
+  </aside>
+  <main id="detail"></main>
+  <div class="term" id="term"><div class="head">Terminal · Claude Code · worktree ../odonata-v2-blog</div><div id="termBody"></div></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- données ---------- */
+const CHECKS = {
+  1: [
+    ['build','passed','Build Vite','pnpm build','Aucune erreur'],
+    ['themecheck','failed','Theme check','shopify theme check','2 erreurs · sections/blog-listing.liquid'],
+    ['visual','needs_review','Rendu vs Figma V2.2','capture Orca · humain','Comparaison humaine requise'],
+    ['keyboard','not_run','Navigation clavier','manuel','—'],
+    ['safari','not_run','Safari iOS','manuel','—'],
+  ],
+  2: [
+    ['build','passed','Build Vite','pnpm build','Aucune erreur'],
+    ['themecheck','passed','Theme check','shopify theme check','0 erreur'],
+    ['visual','needs_review','Rendu vs Figma V2.2','capture Orca · humain','Comparaison humaine requise'],
+    ['keyboard','not_run','Navigation clavier','manuel','—'],
+    ['safari','not_run','Safari iOS','manuel','—'],
+  ]
+};
+const ST = {passed:'Réussi',failed:'Échec',needs_review:'À vérifier',not_run:'Non exécuté'};
+const FB = [
+  {text:'Corriger les 2 erreurs theme check dans blog-listing', sev:'Requis', cls:'s-ko', link:'Preuve : Theme check'},
+  {text:'Gap entre cartes en mobile = 16px comme Figma', sev:'Souhaité', cls:'s-changes', link:'Capture : Listing mobile'},
+];
+const TERM_A = [
+  ['u','› Termine le template blog puis publie la revue'],
+  ['d','  … 6 fichiers modifiés'],
+  ['','● pnpm build'],['ok','  ✓ ok'],
+  ['','● shopify theme check'],['ko','  ✗ 2 erreurs (blog-listing.liquid)'],
+  ['','● orca screenshot  390×844, 1440×900'],
+  ['','● /publish-review'],['d','  → ~/.ai-review/odonata-v2/blog-template/rev-1/'],
+  ['ok','✓ Revue rev 1 publiée. Échec et non-faits déclarés.'],
+];
+const TERM_B = [
+  ['u','› [prompt de reprise collé] Reprends blog-template rev 1'],
+  ['','● Lit handoff/rev-1.md : 2 demandes (1 requise)'],
+  ['','● Édite sections/blog-listing.liquid'],
+  ['','● Édite snippets/card-article.liquid  (gap mobile 16px)'],
+  ['','● shopify theme check'],['ok','  ✓ 0 erreur'],
+  ['','● orca screenshot  390×844, 1440×900'],
+  ['','● /publish-review  fb-001 resolved · fb-002 resolved'],['d','  → rev-2/ (rev-1 conservée)'],
+  ['ok','✓ Révision 2 publiée.'],
+];
+
+/* ---------- état + étapes ---------- */
+function fresh(){return {term:[],card:null,open:false,rev:1,fb:[],decision:null,handoff:false,copied:false,history:[],approved:false,newTerm:0,typeFb:false,toast:null,pressed:null,flash:null}}
+const steps = [
+  {cap:"Démarrage : aucune revue en attente. L'agent travaille dans son worktree.", hl:null, apply:s=>{}},
+  {cap:"L'agent termine, lance build + theme check, prend des captures Orca, puis publie un paquet de revue.", hl:'#term', apply:s=>{s.term.push(...TERM_A);s.newTerm=TERM_A.length}, dur:1200},
+  {cap:"La revue apparaît dans la liste avec ses signaux : 1 échec, 2 contrôles non faits.", hl:'#card', apply:s=>{s.card='todo'}, toast:'Nouvelle revue · odonata-v2'},
+  {cap:"Tu l'ouvres. D'abord le résultat : intention, ce qui a été construit, lien vers l'aperçu local.", hl:'#secResult', apply:s=>{s.open=true}},
+  {cap:"Les captures liées à cette révision, avec leur viewport.", hl:'#secDemo', apply:s=>{}},
+  {cap:"Les preuves : le theme check a échoué. Clavier et Safari iOS n'ont jamais été lancés — affichés comme tels, jamais comme réussis.", hl:'#chk-themecheck', apply:s=>{s.flash=['themecheck','ko']}},
+  {cap:"Tu ajoutes une demande précise, liée à la preuve en échec.", hl:'#secDecision', apply:s=>{s.fb.push({...FB[0]});s.typeFb=true}},
+  {cap:"Une deuxième, liée à la capture mobile.", hl:'#secDecision', apply:s=>{s.fb.push({...FB[1]});s.typeFb=true}},
+  {cap:"Tu choisis « Demander des modifications ». Décision enregistrée et versionnée, la revue change de colonne.", hl:'#secHandoff', apply:s=>{s.decision='changes';s.card='changes';s.handoff=true;s.pressed='c';s.history.push(['s-changes','Modifs demandées','rev 1 · 2 demandes · handoff exporté'])}},
+  {cap:"Pas de transmission magique : le handoff est « prêt à transmettre ». Tu copies le prompt et tu le colles à l'agent.", hl:'#bCopy', apply:s=>{s.copied=true}, toast:'Prompt de reprise copié'},
+  {cap:"L'agent lit le handoff, corrige, relance les contrôles, refait les captures et publie la révision 2.", hl:'#term', apply:s=>{s.term.push(...TERM_B);s.newTerm=TERM_B.length}, dur:1200},
+  {cap:"Rev 2 arrive : bandeau des changements, demandes marquées résolues par l'agent, theme check désormais réussi. Rev 1 reste consultable.", hl:'#delta', apply:s=>{s.rev=2;s.card='todo';s.decision=null;s.handoff=false;s.copied=false;s.fb=s.fb.map(f=>({...f,resolved:true}));s.flash=['themecheck','ok']}, toast:'Révision 2 · blog-template'},
+  {cap:"Reste une vérif humaine (clavier). Tu la fais toi-même, puis tu approuves. Approuver ne déclenche ni merge, ni commit, ni déploiement.", hl:'#secDecision', apply:s=>{s.approved=true;s.decision='approved';s.card='closed';s.pressed='a';s.history.push(['s-ok','Approuvée','rev 2 · « clavier vérifié à la main »'])}},
+  {cap:"Fin de la boucle : publication → revue → décision → reprise → révision → approbation. ↺ pour rejouer.", hl:'#card', apply:s=>{}},
+];
+
+/* ---------- rendu ---------- */
+const $ = q=>document.querySelector(q);
+const statusPill = s => s.card==='closed' ? '<span class="pill s-ok">Approuvée</span>' : s.card==='changes' ? '<span class="pill s-changes">Modifs demandées</span>' : '<span class="pill s-todo">À examiner</span>';
+function renderAside(s){
+  const other = (t,m,b,dim)=>`<div class="rev-item ${dim?'dim':''}"><span class="t">${t}</span><span class="meta">${m}</span><span>${b}</span></div>`;
+  let todo = other('Menu mobile plein écran','iconic-house · <code>blueprint</code>','<span class="pill s-todo">À examiner</span> <span class="pill c-needs_review">1 à vérifier</span>',1);
+  let changes='', closed = other('Carrousel hauteur égale','goodmoods · <code>main</code>','<span class="pill s-ok">Approuvée</span>',1);
+  if(s.card){
+    const fails = CHECKS[s.rev].filter(c=>c[1]==='failed').length, nr = CHECKS[s.rev].filter(c=>c[1]==='not_run').length;
+    const badges = s.card==='closed' ? '' : (fails?`<span class="pill c-failed">${fails} échec</span> `:'')+`<span class="pill c-not_run">${nr} non faits</span>`;
+    const sub = s.card==='changes' ? 'handoff exporté · attente rev 2' : `rev ${s.rev} · à l'instant`;
+    const c = `<div class="rev-item ${s.open?'active':''} enter" id="card"><span class="t">Template blog — listing + article</span><span class="meta">odonata-v2 · <code>blog-template</code> · Claude Code</span><span>${statusPill(s)} ${badges}</span><span class="meta">${sub}</span></div>`;
+    if(s.card==='todo') todo = c + todo; else if(s.card==='changes') changes = c; else closed = c + closed;
+  }
+  $('#colTodo').innerHTML = todo; $('#colChanges').innerHTML = changes || '<span class="empty-col">vide</span>'; $('#colClosed').innerHTML = closed;
+}
+function renderDetail(s){
+  if(!s.open){ $('#detail').innerHTML = `<div class="placeholder"><div>${s.card?'Sélectionne une revue':'Aucune revue en attente.<br><span class="meta">Les paquets publiés par les agents apparaîtront ici.</span>'}</div></div>`; return }
+  const r = s.rev;
+  const delta = r===2 ? `<div class="delta" id="delta"><strong>Depuis rev 1</strong> <span class="meta">(déclaré par l'agent)</span><ul style="margin:6px 0 0;padding-left:18px"><li>✔ fb-001 résolu — 2 erreurs theme check corrigées</li><li>✔ fb-002 résolu — gap mobile 16px</li><li>Fichiers : blog-listing.liquid, card-article.liquid</li></ul></div>` : '';
+  const checks = CHECKS[r].map(c=>`<tr id="chk-${c[0]}"><td><span class="pill c-${c[1]}">${ST[c[1]]}</span></td><td><strong>${c[2]}</strong><br><code>${c[3]}</code></td><td>${c[4]}</td></tr>`).join('');
+  const unc = r===1
+    ? `<div class="high"><strong>Moyenne — Espacement mobile des cartes</strong><br><span class="meta">Écart possible avec Figma sous 400px.</span></div><div><strong>Moyenne — Navigation clavier du filtre</strong><br><span class="meta">Parcours clavier non vérifié.</span></div><div><strong>Question — Articles sans image</strong><br><span class="meta">Fallback couleur de fond. À valider ?</span></div>`
+    : `<div><strong>Moyenne — Navigation clavier du filtre</strong><br><span class="meta">Toujours non vérifié par l'agent.</span></div><div><strong>Question — Articles sans image</strong><br><span class="meta">Fallback couleur de fond. À valider ?</span></div>`;
+  const fb = s.fb.map((f,i)=>`<div class="fb" id="fb${i}"><span class="pill ${f.cls}">${f.sev}</span><span>${f.text}</span><span class="meta">${f.resolved?'<span class="res">✔ résolu rev 2</span>':'↳ '+f.link}</span></div>`).join('');
+  const st = s.approved ? '<span class="pill s-ok">Approuvée</span>' : s.decision==='changes' ? '<span class="pill s-changes">Modifs demandées</span>' : '<span class="pill s-todo">À examiner</span>';
+  const hist = s.history.length ? `<div class="hist" style="margin-top:12px"><div class="meta">Historique</div>${s.history.map(h=>`<div><span class="pill ${h[0]}">${h[1]}</span> ${h[2]}</div>`).join('')}</div>` : '';
+  const ho = s.handoff ? `<section id="secHandoff"><h3>Reprise par l'agent</h3>
+    <div class="sync ${s.copied?'done':''}">● ${s.copied?'Copié · à coller dans le terminal de l\'agent':'Exporté · prêt à transmettre'} <span class="meta" style="font-weight:400">— aucun agent n'a reçu ce retour automatiquement</span></div>
+    <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="primary" id="bCopy">Copier le prompt de reprise</button><button>decision.json</button><button>Ouvrir le dossier</button></div>
+<pre># Reprise — blog-template · rev 1
+Décision : modifications demandées
+
+## À faire
+${s.fb.map((f,i)=>`${i+1}. [${f.sev.toLowerCase()}] ${f.text}  (→ ${f.link})`).join('\n')}
+
+## Contrôles échoués / non faits
+- Theme check : échec
+- Navigation clavier, Safari iOS : non exécutés
+
+## Ensuite
+Publier rev 2 avec changes_since_previous + feedback_responses.</pre></section>` : '';
+  $('#detail').innerHTML = `
+  <header class="rh"><div><span class="meta">odonata-v2 · Shopify · <code>blog-template</code> · worktree <code>../odonata-v2-blog</code> · Claude Code</span>
+    <h1>Template blog — listing + article</h1>${st}</div>
+    <div><div class="meta" style="margin-bottom:4px">Révisions</div><div class="revs"><span class="${r===1?'on':''}">rev 1</span>${r===2?'<span class="on enter">rev 2</span>':''}</div></div></header>
+  ${delta}
+  <section id="secResult"><h3>Résultat</h3><div class="grid2"><div><div class="meta">Intention</div><p style="margin:4px 0 8px">Parcourir les articles par catégorie et lire un article au rythme éditorial du site.</p>
+    <div class="meta">Construit</div><ul class="built"><li>Listing + filtre catégorie</li><li>Carte article</li><li>Gabarit article (texte / image / citation)</li><li>Bouton « charger plus »</li></ul></div>
+    <div><div class="meta">Synthèse</div><p style="margin:4px 0 8px">Filtre côté client, réutilise <code>render-image</code> et la typo existante.</p><div class="meta">Aperçu local</div><p style="margin:4px 0"><a href="#">127.0.0.1:9292/blogs/journal</a> ↗</p></div></div></section>
+  <section id="secDemo"><h3>Démonstration · rev ${r}</h3><div class="shots">
+    <div class="shot"><div class="img">capture<br>listing mobile</div><div class="meta">Listing · 390×844 · rev ${r}</div></div>
+    <div class="shot desk"><div class="img">capture<br>article desktop</div><div class="meta">Article · 1440×900 · rev ${r}</div></div></div></section>
+  <section id="secUnc"><h3>À examiner</h3><div class="unc">${unc}</div></section>
+  <section id="secChecks"><h3>Preuves</h3><table>${checks}</table></section>
+  <section id="secDecision"><h3>Décision · rev ${r}</h3>
+    <div class="fb-list" id="fbList">${fb}</div>
+    ${s.approved?'':`<div class="fb-new"><input id="fbInput" placeholder="Nouvelle demande précise…"><select><option>Requis</option><option>Souhaité</option><option>Question</option></select><select><option>Lier à…</option></select><button>Ajouter</button></div>`}
+    <div class="decide"><button class="a ${s.pressed==='a'?'pressed':''}">Approuver</button><button class="c ${s.pressed==='c'?'pressed':''}">Demander des modifications</button><button class="r">Refuser</button></div>
+    ${s.approved?'<div class="note">Revue approuvée localement. Aucun merge, commit ni déploiement déclenché.</div>':'<div class="note">Approuver = revue approuvée seulement.</div>'}
+    ${hist}</section>
+  ${ho}`;
+}
+function renderTerm(s, animate){
+  const lines = s.term.map(([c,t],i)=>`<div class="l ${c}" data-i="${i}">${t.replace(/</g,'&lt;')}</div>`).join('') || '<div class="l d">en attente…</div>';
+  $('#termBody').innerHTML = lines;
+  if(animate && s.newTerm){ [...$('#termBody').children].slice(-s.newTerm).forEach(el=>el.style.visibility='hidden') }
+}
+
+/* ---------- moteur ---------- */
+let cur = 0, playing = true, timer = null, token = 0;
+const wait = ms => new Promise(r=>setTimeout(r,ms));
+function build(n){ const s = fresh(); for(let i=0;i<=n;i++){ s.newTerm=0; s.typeFb=false; s.flash=null; s.pressed=null; steps[i].apply(s) } return s }
+function toast(t){ const el=$('#toast'); el.textContent=t; el.classList.add('on'); setTimeout(()=>el.classList.remove('on'),1800) }
+async function show(n, animate){
+  const my = ++token; cur = n; clearTimeout(timer);
+  const s = build(n), st = steps[n];
+  renderAside(s); renderDetail(s); renderTerm(s, animate);
+  $('#cap').textContent = st.cap; $('#stepN').textContent = `${n+1}/${steps.length}`;
+  $('#prog').style.width = ((n+1)/steps.length*100)+'%';
+  document.querySelectorAll('.hl').forEach(e=>e.classList.remove('hl'));
+  if(!animate) document.querySelectorAll('.enter').forEach(e=>e.classList.remove('enter'));
+  const target = st.hl && $(st.hl);
+  if(target){ target.classList.add('hl'); target.scrollIntoView({behavior:animate?'smooth':'auto',block:'center'}) }
+  if(s.flash){ const row=$('#chk-'+s.flash[0]); row && row.classList.add('flash-'+s.flash[1]) }
+  if(animate){
+    if(st.toast) toast(st.toast);
+    if(s.typeFb){
+      const last = $('#fb'+(s.fb.length-1)), inp = $('#fbInput'); last.style.display='none';
+      const txt = s.fb[s.fb.length-1].text;
+      for(let i=1;i<=txt.length;i++){ if(my!==token) return; inp.value = txt.slice(0,i); await wait(28) }
+      await wait(300); if(my!==token) return; inp.value=''; last.style.display='';
+    }
+    if(s.newTerm){
+      const els = [...$('#termBody').children].slice(-s.newTerm);
+      for(const el of els){ if(my!==token) return; el.style.visibility=''; el.classList.add('caret'); await wait(380); el.classList.remove('caret') }
+    }
+  }
+  if(my!==token) return;
+  if(playing && n < steps.length-1) timer = setTimeout(()=>show(n+1,true), (st.dur||3200));
+  if(n === steps.length-1){ playing=false; $('#bPlay').textContent='▶ Lecture' }
+}
+$('#bNext').onclick = ()=>{ if(cur<steps.length-1) show(cur+1,true) };
+$('#bPrev').onclick = ()=>{ if(cur>0) show(cur-1,false) };
+$('#bReset').onclick = ()=>{ playing=true; $('#bPlay').textContent='⏸ Pause'; show(0,true) };
+$('#bPlay').onclick = ()=>{
+  playing = !playing; $('#bPlay').textContent = playing?'⏸ Pause':'▶ Lecture';
+  if(playing){ if(cur>=steps.length-1) show(0,true); else show(cur+1,true) } else clearTimeout(timer);
+};
+document.addEventListener('keydown',e=>{ if(e.key==='ArrowRight') $('#bNext').click(); if(e.key==='ArrowLeft') $('#bPrev').click(); if(e.key===' '){e.preventDefault();$('#bPlay').click()} });
+show(0,true);
+</script>
+</body>
+</html>

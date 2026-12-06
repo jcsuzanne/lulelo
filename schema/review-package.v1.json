@@ -1,0 +1,330 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lulelo.local/schema/review-package.v1.json",
+  "title": "Paquet de revue lulelo v1",
+  "description": "Publié par un agent dans <racine>/<projet>/<branche>/revisions/<n>/manifest.json. Les champs inconnus sont ignorés tant que la version majeure est 1.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "review_id",
+    "revision",
+    "created_at",
+    "project",
+    "source",
+    "agent",
+    "change",
+    "demonstrations",
+    "checks",
+    "uncertainties",
+    "known_limits"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.\\d+$",
+      "description": "Version du contrat. Une majeure inconnue est refusée."
+    },
+    "review_id": {
+      "type": "string",
+      "description": "Identifiant stable de la revue, identique sur toutes les révisions (conseillé : <projet>/<branche>)."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Doit correspondre au dossier revisions/<n>."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "name",
+        "platform"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string",
+          "description": "Identifiant libre : shopify, wordpress-timber-tailwind…"
+        },
+        "root_label": {
+          "type": "string"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "branch"
+      ],
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "worktree": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": [
+        "title",
+        "intent",
+        "summary",
+        "built",
+        "files"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "intent": {
+          "type": "string",
+          "description": "Pour qui et pourquoi."
+        },
+        "summary": {
+          "type": "string"
+        },
+        "built": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "status"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "added",
+                  "modified",
+                  "deleted",
+                  "renamed"
+                ]
+              },
+              "diff_ref": {
+                "type": "string",
+                "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+                "description": "Chemin relatif au dossier de la révision (ex. artifacts/x.png). Jamais absolu, jamais de « .. »."
+              }
+            }
+          }
+        }
+      }
+    },
+    "preview_url": {
+      "type": "string",
+      "pattern": "^https?://"
+    },
+    "demonstrations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "path",
+          "caption"
+        ],
+        "properties": {
+          "type": {
+            "const": "screenshot"
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+            "description": "Chemin relatif au dossier de la révision (ex. artifacts/x.png). Jamais absolu, jamais de « .. »."
+          },
+          "caption": {
+            "type": "string"
+          },
+          "viewport": {
+            "type": "object",
+            "required": [
+              "width",
+              "height"
+            ],
+            "properties": {
+              "width": {
+                "type": "integer"
+              },
+              "height": {
+                "type": "integer"
+              }
+            }
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^https?://"
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "automatic",
+              "manual"
+            ]
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "not_run",
+              "needs_review"
+            ],
+            "description": "Ce qui n'a pas été exécuté est not_run, jamais passed."
+          },
+          "command": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "ran_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidence_ref": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+            "description": "Chemin relatif au dossier de la révision (ex. artifacts/x.png). Jamais absolu, jamais de « .. »."
+          }
+        }
+      }
+    },
+    "uncertainties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "severity",
+          "title"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "high",
+              "medium",
+              "low",
+              "question"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "known_limits": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "agent_notes": {
+      "type": "string"
+    },
+    "changes_since_previous": {
+      "type": "object",
+      "required": [
+        "summary",
+        "items"
+      ],
+      "description": "Attendu dès la révision 2.",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "feedback_responses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "feedback_id",
+          "status"
+        ],
+        "properties": {
+          "feedback_id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "resolved",
+              "open",
+              "declined"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
