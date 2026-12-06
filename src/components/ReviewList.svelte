@@ -28,7 +28,7 @@
   <div class="mt-10 flex flex-col items-center gap-2 px-4 text-center text-muted">
     <Inbox size={22} strokeWidth={1.5} />
     <p>Aucune revue.</p>
-    <p class="text-[12px] text-faint">Un agent publie avec <code>/publish-review</code>, ou lance <code>pnpm demo</code> pour la démo.</p>
+    <p class="text-[12px] text-faint">Un agent publie avec <code>lulelo publish</code>. Pour explorer : bouton <strong>Démo</strong>.</p>
   </div>
 {:else}
   {#each GROUPS as g (g.key)}

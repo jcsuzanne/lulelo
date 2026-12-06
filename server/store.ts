@@ -10,9 +10,9 @@ import type {
   ArtifactInfo, Decision, ReviewDetail, ReviewPackage, ReviewStatus, ReviewSummary, RevisionEntry,
 } from '../shared/types.ts';
 
-export const SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+import { SEGMENT_RE, MAX_ARTIFACT } from '../shared/package.ts';
+export { SEGMENT_RE, MAX_ARTIFACT };
 const MAX_MANIFEST = 2 * 1024 * 1024;
-export const MAX_ARTIFACT = 15 * 1024 * 1024;
 
 export const ARTIFACT_TYPES: Record<string, { mime: string; kind: 'image' | 'text' }> = {
   '.png': { mime: 'image/png', kind: 'image' },

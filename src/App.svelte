@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Sun, Moon, Monitor, RefreshCw, Search, FolderOpen } from '@lucide/svelte';
+  import { Sun, Moon, Monitor, RefreshCw, Search, FolderOpen, FolderInput, FlaskConical } from '@lucide/svelte';
+  import ImportDialog from './components/ImportDialog.svelte';
   import ReviewList from './components/ReviewList.svelte';
   import ReviewView from './components/ReviewView.svelte';
   import { api } from './lib/api.ts';
   import { theme, applyTheme, cycleTheme } from './lib/theme.svelte.ts';
-  import { route } from './lib/router.svelte.ts';
+  import { route, href } from './lib/router.svelte.ts';
   import type { ReviewSummary } from '../shared/types.ts';
 
   let reviews = $state<ReviewSummary[] | null>(null);
@@ -14,6 +15,30 @@
   let query = $state('');
   let refreshing = $state(false);
   let tick = $state(0); // force le rechargement du détail
+  let importing = $state(false);
+  let demo = $state(false);
+  let demoBusy = $state(false);
+  let notice = $state<string | null>(null);
+
+  function flash(msg: string) { notice = msg; setTimeout(() => { if (notice === msg) notice = null; }, 3500); }
+
+  async function toggleDemo() {
+    demoBusy = true;
+    try {
+      if (demo) {
+        const r = await api.removeDemo();
+        flash(r.removed.length ? `Démo retirée (${r.removed.join(', ')})` : 'Aucun projet de démo à retirer');
+        demo = false;
+        if (route.current.project && r.removed.includes(route.current.project)) location.hash = '#/';
+      } else {
+        const r = await api.installDemo();
+        flash(r.installed.length ? `Démo installée : ${r.installed.join(', ')}` : `Rien d'installé${r.skipped.length ? ' — ' + r.skipped.join(', ') : ''}`);
+        demo = r.installed.length > 0 || demo;
+      }
+      refresh();
+    } catch (e) { flash(`Erreur : ${(e as Error).message}`); }
+    finally { demoBusy = false; }
+  }
 
   async function load() {
     refreshing = true;
@@ -31,7 +56,7 @@
 
   onMount(() => {
     applyTheme();
-    api.info().then((i) => (root = i.root)).catch(() => {});
+    api.info().then((i) => { root = i.root; demo = i.demo; }).catch(() => {});
     load();
     // Les agents publient en écrivant des fichiers : on relit la liste régulièrement.
     const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 5000);
@@ -67,6 +92,16 @@
       </div>
     </div>
 
+    <div class="mx-3 mb-2 grid grid-cols-2 gap-1.5">
+      <button class="flex items-center justify-center gap-1.5 rounded-lg border border-border px-2 py-1.5 text-[12.5px] hover:border-border-strong hover:bg-surface-2" onclick={() => (importing = true)}>
+        <FolderInput size={13} strokeWidth={1.75} /> Importer
+      </button>
+      <button class="flex items-center justify-center gap-1.5 rounded-lg border border-border px-2 py-1.5 text-[12.5px] hover:border-border-strong hover:bg-surface-2 disabled:opacity-50"
+        onclick={toggleDemo} disabled={demoBusy} title={demo ? 'Supprimer les projets de démonstration' : 'Ajouter des revues fictives pour explorer'}>
+        <FlaskConical size={13} strokeWidth={1.75} /> {demo ? 'Retirer la démo' : 'Démo'}
+      </button>
+    </div>
+
     <label class="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-muted focus-within:border-border-strong">
       <Search size={13} strokeWidth={1.75} />
       <input bind:value={query} placeholder="Filtrer" class="w-full bg-transparent text-text outline-none placeholder:text-faint" />
@@ -76,6 +111,9 @@
       <ReviewList reviews={filtered} loading={reviews === null && !loadError} error={loadError} />
     </div>
 
+    {#if notice}
+      <p class="mx-3 mb-2 rounded-lg bg-surface-2 px-3 py-2 text-[12px]">{notice}</p>
+    {/if}
     {#if root}
       <div class="flex items-center gap-1.5 border-t border-border px-4 py-2.5 text-[11px] text-faint" title={root}>
         <FolderOpen size={12} strokeWidth={1.75} />
@@ -99,6 +137,13 @@
     {/if}
   </main>
 </div>
+
+{#if importing}
+  <ImportDialog
+    onclose={() => (importing = false)}
+    onimported={(p, b, r) => { flash(`Révision ${r} importée`); refresh(); location.hash = href(p, b, r); }}
+  />
+{/if}
 
 <style>
   :global(.icon-btn) {

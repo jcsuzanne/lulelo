@@ -9,11 +9,11 @@
   },
   "scripts": {
     "dev": "node bin/lulelo.ts --dev",
-    "demo": "node bin/lulelo.ts --dev --root examples/demo",
+    "demo": "node bin/lulelo.ts --dev --demo",
     "build": "vite build",
     "start": "node bin/lulelo.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "test": "node --test test/"
+    "test": "node --test \"test/*.test.ts\""
   },
   "engines": {
     "node": ">=24"

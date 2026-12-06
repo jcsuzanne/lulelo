@@ -4,7 +4,7 @@ Espace local de revue pour le travail d'agents de code. L'agent publie un **paqu
 
 Tout est local : pas de compte, pas de service distant, pas de télémétrie. Le serveur écoute uniquement sur `127.0.0.1`.
 
-> État : **phase 1** — lecture des revues (liste, détail, révisions, preuves, artefacts). La saisie de décision et l'export du handoff arrivent en phase 3.
+> État : **phase 2** — lecture des revues, import et publication de paquets, démo. La saisie de décision et l'export du handoff arrivent en phase 3.
 
 ## Démarrer
 
@@ -12,12 +12,24 @@ Prérequis : Node ≥ 24 (TypeScript exécuté nativement), pnpm.
 
 ```sh
 pnpm install
-pnpm demo     # jeu de démonstration (examples/demo), mode dev, http://127.0.0.1:4747
+pnpm demo     # démo dans un dossier temporaire, mode dev, http://127.0.0.1:4747
 pnpm dev      # tes vraies revues (~/.ai-review), mode dev
 pnpm build && pnpm start   # version construite, sans Vite
+pnpm test     # tests ciblés : contrat, sécurité des chemins, publication
 ```
 
-Options : `--root <dossier>` (ou `LULELO_ROOT`), `--port <n>` (ou `LULELO_PORT`).
+Options : `--root <dossier>` (ou `LULELO_ROOT`), `--port <n>` (ou `LULELO_PORT`), `--demo`.
+
+Dans l'interface : **Importer** (dossier de paquet ou `manifest.json` seul) et **Démo** (ajoute des revues fictives dans la racine courante, retirables en un clic : seuls les projets marqués `.lulelo-demo` sont supprimés).
+
+## Publier un paquet (agents)
+
+```sh
+lulelo publish <dossier>          # dossier contenant manifest.json + artifacts/
+lulelo publish <dossier> --json   # résultat structuré, code de sortie 0/1
+```
+
+Le paquet est validé, placé dans `<racine>/<projet>/<branche>/revisions/<n>/` (projet = `project.root_label` ou `project.name`, branche = `source.branch`, en minuscules, `/` → `--`), et seuls les artefacts référencés et de type admis sont copiés. Une révision existante n'est jamais remplacée : le message indique le numéro suivant.
 
 ## Stockage
 
@@ -44,6 +56,7 @@ Règles clés : un contrôle non exécuté est `not_run`, jamais `passed` ; les 
 - Types servis : png, jpg, webp, gif, txt, log, md, diff, patch, json — 15 Mo max. Aucun HTML ni SVG importé n'est rendu.
 - Texte des paquets toujours échappé ; liens externes limités à `http(s)`.
 - En-tête `Host` vérifié (anti DNS rebinding), CSP stricte en mode construit.
+- Écritures (`POST`) : `Origin` de lulelo et `content-type: application/json` obligatoires.
 
 ## Jeu de démonstration
 

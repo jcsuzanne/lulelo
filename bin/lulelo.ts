@@ -1,39 +1,87 @@
 #!/usr/bin/env node
-// lulelo — lance l'espace de revue local.
-//   lulelo [--root <dossier>] [--port 4747] [--dev]
+// lulelo — espace de revue local.
+//   lulelo [--root <dossier>] [--port 4747] [--dev]      lance l'interface
+//   lulelo publish <dossier-paquet> [--root] [--json]     publie un paquet (usage agent)
 // Racine par défaut : ~/.ai-review (ou LULELO_ROOT).
 
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { startServer } from '../server/http.ts';
 
-const { values } = parseArgs({
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
   options: {
     root: { type: 'string' },
     port: { type: 'string', default: process.env.LULELO_PORT ?? '4747' },
     dev: { type: 'boolean', default: false },
+    demo: { type: 'boolean', default: false },
+    json: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
 
-if (values.help) {
-  console.log(`lulelo — espace local de revue
+const HELP = `lulelo — espace local de revue
 
   lulelo [--root <dossier>] [--port <n>] [--dev]
+      Lance l'interface sur http://127.0.0.1:<port>
+
+  lulelo publish <dossier> [--root <dossier>] [--json]
+      Valide et publie un paquet (manifest.json + artefacts référencés).
+      Code de sortie 0 si publié, 1 sinon. Ne remplace jamais une révision.
 
   --root   dossier des revues (défaut : $LULELO_ROOT ou ~/.ai-review)
   --port   port local (défaut : 4747)
-  --dev    mode développement (Vite + HMR)`);
-  process.exit(0);
+  --dev    mode développement (Vite + HMR)
+  --demo   racine temporaire (${'$'}TMPDIR/lulelo-demo) pré-remplie avec la démo
+  --json   sortie JSON (publish)`;
+
+if (values.help) { console.log(HELP); process.exit(0); }
+
+const root = path.resolve(values.root ?? (values.demo ? path.join(os.tmpdir(), 'lulelo-demo') : undefined)
+  ?? process.env.LULELO_ROOT ?? path.join(os.homedir(), '.ai-review'));
+const [cmd, arg] = positionals;
+
+if (cmd === 'publish') {
+  if (!arg) { console.error('Usage : lulelo publish <dossier-paquet>'); process.exit(1); }
+  const { Store } = await import('../server/store.ts');
+  const { publish, readPackageDir } = await import('../server/publish.ts');
+  const { promises: fs } = await import('node:fs');
+  await fs.mkdir(root, { recursive: true });
+  const { input, error } = await readPackageDir(arg);
+  if (!input) {
+    if (values.json) console.log(JSON.stringify({ ok: false, errors: [{ path: arg, message: error }] }));
+    else console.error(`✗ ${error}`);
+    process.exit(1);
+  }
+  const r = await publish(new Store(root), input);
+  if (values.json) {
+    console.log(JSON.stringify(r, null, 2));
+  } else if (r.ok) {
+    console.log(`✓ Publié : ${r.project}/${r.branch} · révision ${r.revision}`);
+    console.log(`  ${path.join(root, r.project!, r.branch!, 'revisions', String(r.revision))}`);
+    if (r.copied.length) console.log(`  ${r.copied.length} artefact(s) copié(s)`);
+    for (const w of r.warnings) console.log(`  ! ${w.path} — ${w.message}`);
+  } else {
+    console.error('✗ Paquet refusé');
+    for (const e of r.errors) console.error(`  ${e.path} — ${e.message}`);
+    for (const w of r.warnings) console.error(`  ! ${w.path} — ${w.message}`);
+  }
+  process.exit(r.ok ? 0 : 1);
 }
 
-const root = path.resolve(values.root ?? process.env.LULELO_ROOT ?? path.join(os.homedir(), '.ai-review'));
+if (cmd) { console.error(`Commande inconnue : ${cmd}\n\n${HELP}`); process.exit(1); }
+
 const port = Number(values.port);
 if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error('Port invalide'); process.exit(1); }
 
+const { startServer } = await import('../server/http.ts');
 try {
   await startServer({ root, port, dev: values.dev });
+  if (values.demo) {
+    const { installDemo } = await import('../server/demo.ts');
+    const { Store } = await import('../server/store.ts');
+    await installDemo(new Store(root));
+  }
   console.log(`lulelo · http://127.0.0.1:${port}\n  revues : ${root}${values.dev ? '\n  mode dev (HMR)' : ''}`);
 } catch (e) {
   const err = e as NodeJS.ErrnoException;

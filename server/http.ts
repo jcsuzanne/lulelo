@@ -7,6 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ViteDevServer } from 'vite';
 import { Store, resolveArtifact } from './store.ts';
+import { publish, MAX_TOTAL } from './publish.ts';
+import { installDemo, removeDemo, demoInstalled } from './demo.ts';
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -50,6 +52,7 @@ export async function startServer(opts: ServerOptions) {
   }
 
   const allowedHosts = new Set([`127.0.0.1:${opts.port}`, `localhost:${opts.port}`]);
+  const allowedOrigins = new Set([...allowedHosts].map((h) => `http://${h}`));
 
   server.on('request', async (req, res) => {
     try {
@@ -59,8 +62,15 @@ export async function startServer(opts: ServerOptions) {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
 
       if (url.pathname.startsWith('/api/')) {
-        if (req.method !== 'GET') { json(res, 405, { error: 'méthode non autorisée' }); return; }
-        await api(url, res, store, opts);
+        if (req.method === 'GET') { await api(url, res, store, opts); return; }
+        if (req.method === 'POST') {
+          // Écriture : même origine et JSON obligatoires (bloque les requêtes forgées par un autre site).
+          if (!allowedOrigins.has(req.headers.origin ?? '')) { json(res, 403, { error: 'origine refusée' }); return; }
+          if (!(req.headers['content-type'] ?? '').startsWith('application/json')) { json(res, 415, { error: 'JSON attendu' }); return; }
+          await apiWrite(url, req, res, store);
+          return;
+        }
+        json(res, 405, { error: 'méthode non autorisée' });
         return;
       }
 
@@ -84,7 +94,7 @@ async function api(url: URL, res: http.ServerResponse, store: Store, opts: Serve
   const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent); // ['api', ...]
 
   if (parts[1] === 'info' && parts.length === 2) {
-    json(res, 200, { root: store.root, dev: opts.dev, version: '0.1.0' });
+    json(res, 200, { root: store.root, dev: opts.dev, version: '0.1.0', demo: await demoInstalled(store) });
     return;
   }
   if (parts[1] === 'reviews' && parts.length === 2) {
@@ -115,6 +125,41 @@ async function api(url: URL, res: http.ServerResponse, store: Store, opts: Serve
     return;
   }
   json(res, 404, { error: 'route inconnue' });
+}
+
+async function readJson(req: http.IncomingMessage, limit: number): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > limit) throw Object.assign(new Error('requête trop volumineuse'), { status: 413 });
+    chunks.push(chunk as Buffer);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw Object.assign(new Error('JSON illisible'), { status: 400 }); }
+}
+
+async function apiWrite(url: URL, req: http.IncomingMessage, res: http.ServerResponse, store: Store) {
+  const route = url.pathname;
+  try {
+    if (route === '/api/import') {
+      const body = await readJson(req, Math.ceil(MAX_TOTAL * 1.4) + 4 * 1024 * 1024) as { manifest?: unknown; files?: Record<string, unknown> };
+      const files = new Map<string, Buffer>();
+      for (const [ref, b64] of Object.entries(body.files ?? {})) {
+        if (typeof b64 === 'string') files.set(ref, Buffer.from(b64, 'base64'));
+      }
+      const r = await publish(store, { manifest: body.manifest, files });
+      json(res, r.ok ? 201 : 422, r);
+      return;
+    }
+    if (route === '/api/demo/install') { await readJson(req, 1024); json(res, 200, await installDemo(store)); return; }
+    if (route === '/api/demo/remove') { await readJson(req, 1024); json(res, 200, await removeDemo(store)); return; }
+    json(res, 404, { error: 'route inconnue' });
+  } catch (e) {
+    const err = e as Error & { status?: number };
+    json(res, err.status ?? 500, { error: err.status ? err.message : 'erreur interne' });
+    if (!err.status) console.error(e);
+  }
 }
 
 async function serveStatic(pathname: string, res: http.ServerResponse) {

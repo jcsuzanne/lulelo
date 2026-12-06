@@ -1,4 +1,9 @@
-import type { ReviewDetail, ReviewSummary } from '../../shared/types.ts';
+import type { ReviewDetail, ReviewSummary, ValidationIssue } from '../../shared/types.ts';
+
+export interface PublishResult {
+  ok: boolean; project?: string; branch?: string; revision?: number;
+  errors: ValidationIssue[]; warnings: ValidationIssue[]; copied: string[]; missing: string[];
+}
 
 async function get<T>(url: string): Promise<T> {
   const res = await fetch(url, { headers: { accept: 'application/json' } });
@@ -10,8 +15,18 @@ async function get<T>(url: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function post<T>(url: string, body: unknown, okStatuses: number[] = []): Promise<T> {
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok && !okStatuses.includes(res.status)) throw new Error(data.error ?? `${res.status}`);
+  return data as T;
+}
+
 export const api = {
-  info: () => get<{ root: string; dev: boolean; version: string }>('/api/info'),
+  info: () => get<{ root: string; dev: boolean; version: string; demo: boolean }>('/api/info'),
+  importPackage: (manifest: unknown, files: Record<string, string>) => post<PublishResult>('/api/import', { manifest, files }, [422]),
+  installDemo: () => post<{ installed: string[]; skipped: string[] }>('/api/demo/install', {}),
+  removeDemo: () => post<{ removed: string[] }>('/api/demo/remove', {}),
   reviews: () => get<ReviewSummary[]>('/api/reviews'),
   review: (p: string, b: string) => get<ReviewDetail>(`/api/reviews/${encodeURIComponent(p)}/${encodeURIComponent(b)}`),
   artifactUrl: (p: string, b: string, rev: number, ref: string) =>
