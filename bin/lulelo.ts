@@ -30,6 +30,10 @@ const HELP = `lulelo — espace local de revue
       Valide et publie un paquet (manifest.json + artefacts référencés).
       Code de sortie 0 si publié, 1 sinon. Ne remplace jamais une révision.
 
+  lulelo status <projet> <branche> [--root <dossier>] [--json]
+      État d'une revue : prochaine révision, review_id, dernière décision et son handoff.
+      Projet et branche sont normalisés comme à la publication (feature/x → feature--x).
+
   --root   dossier des revues (défaut : $LULELO_ROOT ou ~/.ai-review)
   --port   port local (défaut : 4747)
   --dev    mode développement (Vite + HMR)
@@ -69,6 +73,42 @@ if (cmd === 'publish') {
     for (const w of r.warnings) console.error(`  ! ${w.path} — ${w.message}`);
   }
   process.exit(r.ok ? 0 : 1);
+}
+
+if (cmd === 'status') {
+  const [, projectArg, branchArg] = positionals;
+  if (!projectArg || !branchArg) { console.error('Usage : lulelo status <projet> <branche>'); process.exit(1); }
+  const { Store } = await import('../server/store.ts');
+  const { slugify } = await import('../shared/package.ts');
+  const project = slugify(projectArg), branch = slugify(branchArg);
+  const store = new Store(root);
+  const d = project && branch ? await store.getReview(project, branch) : null;
+  const dir = project && branch ? path.join(root, project, branch) : null;
+  const last = d?.decisions.at(-1);
+  const latest = d?.revisions.at(-1);
+  const out = {
+    exists: !!d,
+    root, project, branch, dir,
+    review_id: [...(d?.revisions ?? [])].reverse().find((r) => r.package)?.package?.review_id ?? `${project}/${branch}`,
+    latest_revision: latest?.n ?? 0,
+    latest_revision_valid: latest ? !!latest.package : null,
+    next_revision: (latest?.n ?? 0) + 1,
+    status: d?.status ?? null,
+    latest_decision: last ? {
+      decision_id: last.decision_id, decision: last.decision, revision: last.revision, created_at: last.created_at,
+      file: path.join(dir!, 'decisions', `${last.decision_id}.json`),
+      handoff: path.join(dir!, 'handoff', `${last.decision_id}.md`),
+      feedback_ids: last.feedback.map((f) => f.id),
+    } : null,
+    url: `http://127.0.0.1:${values.port}/#/r/${project}/${branch}`,
+  };
+  if (values.json) console.log(JSON.stringify(out, null, 2));
+  else if (!d) console.log(`Aucune revue pour ${project}/${branch}. Première publication : révision 1, review_id « ${out.review_id} ».`);
+  else {
+    console.log(`${project}/${branch} · rev ${out.latest_revision}${out.latest_revision_valid ? '' : ' (invalide)'} · statut ${out.status} · prochaine révision : ${out.next_revision}`);
+    if (out.latest_decision) console.log(`Dernière décision : ${last!.decision} sur rev ${last!.revision} (${last!.decision_id})\n  handoff : ${out.latest_decision.handoff}`);
+  }
+  process.exit(0);
 }
 
 if (cmd) { console.error(`Commande inconnue : ${cmd}\n\n${HELP}`); process.exit(1); }

@@ -4,11 +4,22 @@ Espace local de revue pour le travail d'agents de code. L'agent publie un **paqu
 
 Tout est local : pas de compte, pas de service distant, pas de télémétrie. Le serveur écoute uniquement sur `127.0.0.1`.
 
-> État : **phase 3** — revue, import/publication, décisions et handoff de reprise. Reste la phase 4 : skill Claude Code `/publish-review` et finitions.
+> État : **MVP (phases 1–4)** — revue, import/publication, décisions, handoff, skill Claude Code `/publish-review`. Premier test réel : voir [`docs/TUTO.md`](docs/TUTO.md).
 
-## Démarrer
+## Installation
 
 Prérequis : Node ≥ 24 (TypeScript exécuté nativement), pnpm.
+
+```sh
+pnpm install
+pnpm build                                                  # interface
+ln -s "$PWD/bin/lulelo.ts" ~/.local/bin/lulelo              # commande `lulelo` (dossier déjà dans le PATH)
+pnpm skill:install                                          # skill Claude Code /publish-review (~/.claude/skills)
+```
+
+Ensuite : `lulelo` puis http://127.0.0.1:4747. Prise en main pas à pas : [`docs/TUTO.md`](docs/TUTO.md).
+
+## Démarrer
 
 ```sh
 pnpm install
@@ -25,9 +36,12 @@ Dans l'interface : **Importer** (dossier de paquet ou `manifest.json` seul) et *
 ## Publier un paquet (agents)
 
 ```sh
-lulelo publish <dossier>          # dossier contenant manifest.json + artifacts/
-lulelo publish <dossier> --json   # résultat structuré, code de sortie 0/1
+lulelo status <projet> <branche> --json   # prochaine révision, review_id, dernière décision + handoff
+lulelo publish <dossier>                  # dossier contenant manifest.json + artifacts/
+lulelo publish <dossier> --json           # résultat structuré, code de sortie 0/1
 ```
+
+Avec Claude Code, la skill `/publish-review` (`skill/publish-review/SKILL.md`) fait tout le parcours : contrôles réellement lancés, captures Orca, paquet hors du dépôt, publication, puis reprise depuis un handoff. Tout autre agent peut produire le même paquet : le contrat JSON est l'interface.
 
 Le paquet est validé, placé dans `<racine>/<projet>/<branche>/revisions/<n>/` (projet = `project.root_label` ou `project.name`, branche = `source.branch`, en minuscules, `/` → `--`), et seuls les artefacts référencés et de type admis sont copiés. Une révision existante n'est jamais remplacée : le message indique le numéro suivant.
 

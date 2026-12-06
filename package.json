@@ -13,7 +13,8 @@
     "build": "vite build",
     "start": "node bin/lulelo.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "test": "node --test \"test/*.test.ts\""
+    "test": "node --test \"test/*.test.ts\"",
+    "skill:install": "sh scripts/install-skill.sh"
   },
   "engines": {
     "node": ">=24"
