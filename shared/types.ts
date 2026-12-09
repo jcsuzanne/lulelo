@@ -54,14 +54,22 @@ export interface ReviewPackage {
   feedback_responses?: { feedback_id: string; status: FeedbackResponseStatus; note?: string }[];
 }
 
+/** answer : réponse du reviewer à une question de l'agent (information, pas une modification). */
+export type FeedbackSeverity = 'required' | 'suggested' | 'question' | 'answer';
+
 export interface FeedbackItem {
   id: string;
   text: string;
-  severity: 'required' | 'suggested' | 'question';
+  severity: FeedbackSeverity;
   related_check_id?: string;
   related_file?: string;
   related_demonstration?: string;
+  /** Point de revue auquel la demande répond : unc:<index>, chk:<id> ou fb:<id> (voir shared/points.ts). */
+  related_point?: string;
 }
+
+/** Sort d'un point de revue dans une décision. skipped = non examiné (approuvé ou envoyé sans le traiter). */
+export type PointOutcome = 'ok' | 'feedback' | 'skipped';
 
 export interface Decision {
   schema_version: string;
@@ -76,6 +84,8 @@ export interface Decision {
   /** Présent sur une approbation : le reviewer demande à l'agent de merger (avance rapide locale, sans push).
    *  delete_branch : supprimer ensuite la branche locale (git branch -d), seulement si le merge a réussi. */
   merge?: { target: string; delete_branch?: boolean };
+  /** Points signalés de la révision et ce que le reviewer en a fait. */
+  points?: { ref: string; label: string; outcome: PointOutcome }[];
 }
 
 /** Compte rendu de merge écrit par l'agent (lulelo merge-report) : <revue>/merges/<decision_id>.json. */

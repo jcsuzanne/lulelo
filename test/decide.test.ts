@@ -81,3 +81,47 @@ test('handoff d\'approbation : aucune action, pas de merge', async () => {
   assert.match(r.handoff!, /rien n'a été mergé, commité ni déployé/);
   assert.equal((await store.getReview('boutique-exemple', 'blog-template'))!.status, 'approved');
 });
+
+test('points : sort de chaque point enregistré, libellé recalculé, rendu dans le handoff', async () => {
+  const store = await demoStore();
+  const { reviewPoints } = await import('../shared/points.ts');
+  const detail = (await store.getReview('studio-exemple', 'menu-mobile'))!;
+  const pts = reviewPoints(detail.revisions.at(-1)!.package!, detail.decisions);
+  assert.ok(pts.some((p) => p.ref === 'unc:0'), 'incertitude');
+  assert.ok(pts.some((p) => p.kind === 'check'), 'preuve non réussie');
+  const chk = pts.find((p) => p.kind === 'check')!;
+  const r = await saveDecision(store, 'studio-exemple', 'menu-mobile', {
+    revision: 1, decision: 'approved',
+    feedback: [{ text: 'Oui, garder la croix', severity: 'answer', related_point: 'unc:0' }],
+    points: [{ ref: 'unc:0', outcome: 'feedback' }, { ref: chk.ref, outcome: 'skipped' }],
+  }, 'jc');
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.equal(r.decision!.points![1].label, chk.label);
+  assert.match(r.handoff!, /réponse à ta question/);
+  assert.match(r.handoff!, /Non examinés \(approuvé sans les traiter\)/);
+  assert.match(r.handoff!, new RegExp(chk.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+});
+
+test('points : référence inconnue refusée', async () => {
+  const store = await demoStore();
+  const r = await saveDecision(store, 'studio-exemple', 'menu-mobile', {
+    revision: 1, decision: 'changes_requested',
+    feedback: [{ text: 'x', severity: 'required', related_point: 'unc:99' }],
+    points: [{ ref: 'chk:nope', outcome: 'ok' }],
+  }, 'jc');
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => e.path === '$.feedback[0].related_point'));
+  assert.ok(r.errors.some((e) => e.path === '$.points[0].ref'));
+});
+
+test('demande précédente confirmée : plus listée comme ouverte ; rouverte : liée', async () => {
+  const store = await demoStore();
+  const r = await saveDecision(store, 'boutique-exemple', 'blog-template', {
+    revision: 2, decision: 'changes_requested',
+    feedback: [{ text: 'Toujours trop serré', severity: 'required', related_point: 'fb:fb-002' }],
+    points: [{ ref: 'fb:fb-001', outcome: 'ok' }, { ref: 'fb:fb-002', outcome: 'feedback' }],
+  }, 'jc');
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.match(r.handoff!, /reprend la demande `fb-002`/);
+  assert.doesNotMatch(r.handoff!, /Demandes précédentes encore ouvertes/);
+});

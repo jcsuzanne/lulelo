@@ -67,8 +67,10 @@
             "enum": [
               "required",
               "suggested",
-              "question"
-            ]
+              "question",
+              "answer"
+            ],
+            "description": "answer : réponse du reviewer à une question de l'agent (information, pas une modification)."
           },
           "related_check_id": {
             "type": "string"
@@ -78,6 +80,11 @@
           },
           "related_demonstration": {
             "type": "string"
+          },
+          "related_point": {
+            "type": "string",
+            "pattern": "^(unc|chk|fb):.{1,190}$",
+            "description": "Point de revue traité : unc:<index d'incertitude>, chk:<id de preuve>, fb:<id d'une demande précédente>."
           }
         }
       }
@@ -97,6 +104,35 @@
         "delete_branch": {
           "type": "boolean",
           "description": "Après un merge réussi, supprimer la branche locale revue (git branch -d, jamais -D ; branche distante non touchée)."
+        }
+      }
+    },
+    "points": {
+      "type": "array",
+      "maxItems": 200,
+      "description": "Points signalés de la révision (incertitudes, preuves non réussies, demandes précédentes) et ce que le reviewer en a fait.",
+      "items": {
+        "type": "object",
+        "required": [
+          "ref",
+          "label",
+          "outcome"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "ok",
+              "feedback",
+              "skipped"
+            ],
+            "description": "ok : validé · feedback : demande ou réponse envoyée · skipped : non examiné"
+          }
         }
       }
     }

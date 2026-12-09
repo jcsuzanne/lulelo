@@ -76,7 +76,7 @@ Le paquet est validé, placé dans `<racine>/<projet>/<branche>/revisions/<n>/` 
 ## Boucle de reprise
 
 1. L'agent publie la révision *n* (`lulelo publish`).
-2. Dans lulelo : demandes liées à une preuve, une capture ou un fichier (icône 💬+ sur chaque élément), puis **Approuver**, **Approuver et merger dans `<cible>`**, **Demander des modifications** (au moins une demande) ou **Refuser** (raison obligatoire). Le brouillon survit au rechargement.
+2. Dans lulelo, chaque **point signalé** (incertitude de l'agent, preuve non réussie, demande précédente en rev 2+) porte ses boutons sur place : **OK** / **Confirmer**, **Demander une modif** / **Rouvrir**, **Répondre** (question de l'agent). Le panneau de droite (bas de page sur écran étroit) montre la progression « À traiter n/N » et le bouton qui en découle : *N points à traiter* (va au premier), *Envoyer N demandes* ou *Approuver* (option merger dans `<cible>`). « Approuver quand même » liste les points ignorés, inscrits dans la décision. Demandes libres : 💬+ sur une capture, une preuve ou un fichier, ou « Demande générale ». **Refuser** exige une raison. Le brouillon survit au rechargement.
 3. lulelo écrit `decisions/decision-NNN.json` (demandes `fb-NNN`, numérotées sur toute la revue) et `handoff/decision-NNN.md`.
 4. Transmission :
    - **Agent en attente** (`lulelo wait`, badge « Agent en attente de ta décision ») : il reçoit la décision dès l'enregistrement et écrit un accusé → « Reçu par l'agent ».

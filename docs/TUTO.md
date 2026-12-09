@@ -47,9 +47,10 @@ Seule question possible : si tu n'es pas sur `main` (« continuer sur cette bran
 
 L'en-tête affiche **Agent en attente de ta décision** (sablier aussi dans la liste).
 
-- Examine : résultat, captures, à examiner, preuves, fichiers.
-- 💬+ sur une capture / preuve / fichier → demande liée.
-- **Demander des modifications**, **Approuver**, **Approuver et merger dans `main`** (cible modifiable) ou **Refuser**.
+- Chaque point signalé (incertitude, preuve non réussie, demande précédente) a ses boutons sur place : **OK**, **Demander une modif**, **Répondre** si c'est une question.
+- Le panneau de droite compte « À traiter n/N » ; un clic sur un point t'y emmène.
+- Le bouton s'adapte : *N points à traiter* → *Envoyer N demandes* ou *Approuver* (case « Merger dans main »).
+- 💬+ sur une capture / preuve / fichier, ou « Demande générale » → demande libre. « Refuser la révision… » en bas du panneau.
 
 Le bloc Reprise passe à **Reçu par l'agent** en quelques secondes. Pas de copier-coller.
 

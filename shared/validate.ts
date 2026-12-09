@@ -12,7 +12,8 @@ const SEVERITY = ['high', 'medium', 'low', 'question'];
 const FILE_STATUS = ['added', 'modified', 'deleted', 'renamed'];
 const FB_RESP = ['resolved', 'open', 'declined'];
 const DECISION = ['approved', 'changes_requested', 'rejected'];
-const FB_SEV = ['required', 'suggested', 'question'];
+const FB_SEV = ['required', 'suggested', 'question', 'answer'];
+const POINT_OUTCOME = ['ok', 'feedback', 'skipped'];
 const MERGE_STATUS = ['merged', 'refused'];
 
 /** Nom de branche git acceptable comme cible de merge (sous-ensemble prudent de git check-ref-format). */
@@ -179,7 +180,16 @@ export function validateDecision(input: unknown): { ok: boolean; value?: Decisio
     const p = `$.feedback[${i}]`; const fo = c.obj(f, p); if (!fo) return;
     c.str(fo, 'id', p, true, 100); c.str(fo, 'text', p, true, 5000); c.oneOf(fo, 'severity', p, FB_SEV);
     c.str(fo, 'related_check_id', p, false, 100); c.str(fo, 'related_file', p, false, 500); c.str(fo, 'related_demonstration', p, false, 500);
+    c.str(fo, 'related_point', p, false, 200);
   });
+  if (o.points !== undefined) {
+    const pts = c.arr(o.points, '$.points');
+    if (pts.length > 200) c.err('$.points', 'max 200 points');
+    pts.forEach((x, i) => {
+      const p = `$.points[${i}]`; const po = c.obj(x, p); if (!po) return;
+      c.str(po, 'ref', p, true, 200); c.str(po, 'label', p, true, 500); c.oneOf(po, 'outcome', p, POINT_OUTCOME);
+    });
+  }
   if (o.merge !== undefined) {
     const m = c.obj(o.merge, '$.merge');
     if (m && !isBranchName(m.target)) c.err('$.merge.target', 'nom de branche invalide');

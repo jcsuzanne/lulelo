@@ -4,9 +4,12 @@
     ChevronDown, FileText, FilePlus, FilePen, FileMinus, FileDiff, ArrowLeft, History, MessageSquare, Layers,
     CircleCheck, CircleDashed, CircleX, Hand, MessageSquarePlus, Plus, Hourglass,
   } from '@lucide/svelte';
-  import DecisionComposer from './DecisionComposer.svelte';
+  import DecisionPanel from './DecisionPanel.svelte';
+  import PointActions from './PointActions.svelte';
+  import DraftItemEditor from './DraftItemEditor.svelte';
+  import { reviewPoints } from '../../shared/points.ts';
   import HandoffPanel from './HandoffPanel.svelte';
-  import { openScope, addItem } from '../lib/draft.svelte.ts';
+  import { openScope, addItem, draft } from '../lib/draft.svelte.ts';
   import Pill from './Pill.svelte';
   import Section from './Section.svelte';
   import CheckIcon from './CheckIcon.svelte';
@@ -75,8 +78,8 @@
     open: { label: 'Encore ouvert', tone: 'warn' as const },
     declined: { label: 'Décliné', tone: 'idle' as const },
   };
-  const FB_SEV = { required: 'Requis', suggested: 'Souhaité', question: 'Question' } as const;
-  const FB_TONE = { required: 'ko', suggested: 'warn', question: 'accent' } as const;
+  const FB_SEV = { required: 'Requis', suggested: 'Souhaité', question: 'Question', answer: 'Réponse' } as const;
+  const FB_TONE = { required: 'ko', suggested: 'warn', question: 'accent', answer: 'accent' } as const;
   const DECISION_LABEL = { approved: 'Approuvée', changes_requested: 'Modifications demandées', rejected: 'Refusée' } as const;
   const decisionLabel = (d: { decision: keyof typeof DECISION_LABEL; merge?: { target: string; delete_branch?: boolean } }) =>
     d.merge ? `Approuvée + merge → ${d.merge.target}${d.merge.delete_branch ? ' + suppression' : ''}` : DECISION_LABEL[d.decision];
@@ -90,6 +93,15 @@
   const agentWaiting = $derived(!!detail?.agent.waiting && detail.agent.waiting.revision === latestN
     && (!currentDecision || !!detail.agent.delivered[currentDecision.decision_id]));
   let composing = $state(false);
+  // Décision en cours de saisie : boutons sur chaque point, panneau de décision actif.
+  const deciding = $derived(canDecide && (!currentDecision || composing));
+  const points = $derived(pkg && detail ? reviewPoints(pkg, detail.decisions) : []);
+  const fbPoints = $derived(points.filter((p) => p.kind === 'feedback'));
+  const pointOf = (ref: string) => points.find((p) => p.ref === ref);
+  // Panneau de décision : colonne de droite en grand écran, bas de page sinon.
+  const mq = matchMedia('(min-width: 1280px)');
+  let wide = $state(mq.matches);
+  $effect(() => { const f = () => (wide = mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); });
   let openHandoff = $state<string | null>(null);
 
   $effect(() => { if (canDecide && entry) openScope(`${project}/${branch}/${entry.n}`); });
@@ -138,9 +150,9 @@
   function jump(id: string) {
     const el = document.getElementById(id);
     if (!el) return;
-    const isCheck = id.startsWith('chk-');
-    el.scrollIntoView({ behavior: 'smooth', block: isCheck ? 'center' : 'start' });
-    if (isCheck) {
+    const isItem = !id.startsWith('sec-');
+    el.scrollIntoView({ behavior: 'smooth', block: isItem ? 'center' : 'start' });
+    if (isItem) {
       el.classList.add('flash');
       setTimeout(() => el.classList.remove('flash'), 1400);
     }
@@ -167,7 +179,7 @@
       <div class="flex flex-wrap items-baseline gap-x-2">
         <span class="font-medium">{c.label}</span>
         {#if c.ran_at}<span class="text-[11px] text-faint" title={fmtDate(c.ran_at)}>{relTime(c.ran_at)}</span>{/if}
-        {#if canDecide}
+        {#if canDecide && c.status === 'passed'}
           <button class="ask-btn ml-auto" title="Demande liée à cette preuve" onclick={() => ask({ related_check_id: c.id })}>
             <MessageSquarePlus size={13} strokeWidth={1.75} />
           </button>
@@ -187,11 +199,23 @@
           {/if}
         </div>
       {/if}
+      {#if deciding && c.status !== 'passed' && pointOf(`chk:${c.id}`)}
+        <PointActions point={pointOf(`chk:${c.id}`)!} />
+      {:else if deciding}
+        {@render inlineItems((i) => i.related_check_id === c.id && !i.related_point)}
+      {/if}
     </div>
   </li>
 {/snippet}
 
-<div bind:this={rootEl} class="mx-auto grid max-w-[1320px] gap-10 px-5 pt-5 pb-16 md:px-8 md:pt-7 xl:grid-cols-[minmax(0,1fr)_230px]">
+{#snippet inlineItems(match: (i: (typeof draft.items)[number]) => boolean)}
+  {@const items = draft.items.filter(match)}
+  {#if items.length}
+    <div class="mt-2 flex flex-col gap-1.5">{#each items as item (item.key)}<DraftItemEditor {item} />{/each}</div>
+  {/if}
+{/snippet}
+
+<div bind:this={rootEl} class="mx-auto grid max-w-[1320px] gap-10 px-5 pt-5 pb-16 md:px-8 md:pt-7 xl:grid-cols-[minmax(0,1fr)_300px]">
 <div class="min-w-0">
   <a href="#/" class="mb-4 inline-flex items-center gap-1 text-muted md:hidden"><ArrowLeft size={14} /> Revues</a>
 
@@ -275,21 +299,27 @@
           {:else}
             <p class="mt-1.5 text-warn">L'agent n'a pas déclaré ce qui a changé.</p>
           {/if}
-          {#if pkg.feedback_responses?.length}
-            <ul class="mt-3 space-y-1.5 border-t border-accent/15 pt-3">
-              {#each pkg.feedback_responses as fr}
-                {@const fb = feedbackById.get(fr.feedback_id)}
-                <li class="flex flex-wrap items-start gap-2">
-                  <Pill tone={RESP[fr.status].tone}>{RESP[fr.status].label}</Pill>
-                  <span class="min-w-0 flex-1">
-                    {fb?.text ?? fr.feedback_id}
-                    {#if fr.note}<span class="text-muted"> — {fr.note}</span>{/if}
-                    {#if !fb}<span class="text-[11px] text-warn"> (demande inconnue)</span>{/if}
-                  </span>
+          {#if fbPoints.length}
+            <h3 class="label-caps mt-3 border-t border-accent/15 pt-3">Tes demandes précédentes</h3>
+            <ul class="mt-1.5 space-y-1">
+              {#each fbPoints as fp (fp.ref)}
+                <li id={fp.anchor} class="scroll-mt-20 rounded-lg px-2 py-1.5 transition-colors -mx-2">
+                  <div class="flex flex-wrap items-start gap-2">
+                    {#if fp.response}<Pill tone={RESP[fp.response.status].tone}>{RESP[fp.response.status].label}</Pill>
+                    {:else}<Pill tone="warn" dashed>Sans réponse</Pill>{/if}
+                    <span class="min-w-0 flex-1">
+                      {fp.label}
+                      {#if fp.response?.note}<span class="block text-muted">Agent : {fp.response.note}</span>{/if}
+                    </span>
+                  </div>
+                  {#if deciding}<PointActions point={fp} />{/if}
                 </li>
               {/each}
             </ul>
           {/if}
+          {#each (pkg.feedback_responses ?? []).filter((fr) => !feedbackById.has(fr.feedback_id)) as fr}
+            <p class="mt-1 text-[12px] text-warn">Réponse à une demande inconnue : {fr.feedback_id}</p>
+          {/each}
         </section>
       {/if}
 
@@ -323,10 +353,11 @@
             <p class="text-muted">Aucune capture fournie par l'agent pour cette révision.</p>
           {:else}
             <div class="flex flex-wrap items-start gap-4">
-              {#each pkg.demonstrations as d}
+              {#each pkg.demonstrations as d, di}
                 {@const a = art(d.path)}
                 {@const portrait = d.viewport ? d.viewport.height > d.viewport.width : false}
-                <figure class={portrait ? 'w-[150px]' : 'w-[300px] max-sm:w-full'}>
+                <div id="demo-{di}" class="scroll-mt-20 rounded-lg transition-colors {portrait ? 'w-[150px]' : 'w-[300px] max-sm:w-full'}">
+                <figure>
                   {#if a?.ok}
                     <button class="block w-full overflow-hidden rounded-lg border border-border bg-surface-2 transition hover:border-border-strong" onclick={() => open(d.path, 'image')}>
                       <img src={api.artifactUrl(project, branch, entry.n, d.path)} alt={d.caption} loading="lazy"
@@ -350,7 +381,9 @@
                       </button>
                     {/if}
                   </figcaption>
-                </figure>
+                  </figure>
+                {#if deciding}{@render inlineItems((i) => i.related_demonstration === d.path)}{/if}
+                </div>
               {/each}
             </div>
           {/if}
@@ -362,10 +395,14 @@
             <p class="text-muted">L'agent ne signale ni incertitude ni limite.</p>
           {:else}
             <ul class="space-y-2.5">
-              {#each pkg.uncertainties as u}
-                <li class="flex gap-3">
+              {#each pkg.uncertainties as u, ui}
+                {@const pt = pointOf(`unc:${ui}`)}
+                <li id="unc-{ui}" class="-mx-2 flex scroll-mt-20 gap-3 rounded-lg px-2 py-1 transition-colors">
                   <span class="mt-0.5 w-[72px] shrink-0"><Pill tone={SEVERITY[u.severity].tone}>{SEVERITY[u.severity].label}</Pill></span>
-                  <div><div class="font-medium">{u.title}</div>{#if u.description}<div class="text-muted">{u.description}</div>{/if}</div>
+                  <div class="min-w-0 flex-1">
+                    <div class="font-medium">{u.title}</div>{#if u.description}<div class="text-muted">{u.description}</div>{/if}
+                    {#if deciding && pt}<PointActions point={pt} />{/if}
+                  </div>
                 </li>
               {/each}
               {#each pkg.known_limits as l}
@@ -468,7 +505,11 @@
               <Hourglass size={13} strokeWidth={1.75} /> Un agent attend : ta décision lui sera transmise dès l'enregistrement.
             </p>
           {/if}
-          <DecisionComposer {project} {branch} revision={entry.n} {pkg} {agentWaiting} ondecided={decided} />
+          {#if wide}
+            <p class="text-muted">Traite les points sur place, puis décide dans le panneau de droite.</p>
+          {:else}
+            <DecisionPanel {project} {branch} revision={entry.n} {pkg} {points} {agentWaiting} ondecided={decided} onjump={jump} />
+          {/if}
         {:else if latestN !== undefined}
           <p class="text-muted">
             Les décisions portent sur la dernière révision.
@@ -528,7 +569,26 @@
 </div>
 {#if pkg && entry}
   <aside class="max-xl:hidden">
-    <div class="sticky top-7 max-h-[calc(100vh-56px)] overflow-y-auto pb-6">
+    <div class="sticky top-7 flex max-h-[calc(100vh-56px)] flex-col gap-6 overflow-y-auto pb-6">
+      {#if wide && deciding && entry}
+        <section class="rounded-xl border border-border bg-surface p-3.5" aria-label="Décision">
+          <div class="mb-3 flex items-center gap-2">
+            <h2 class="text-[13px] font-semibold">Décision <span class="font-normal text-faint">rev {entry.n}</span></h2>
+            {#if composing}<button class="ml-auto text-[12px] text-muted hover:text-text" onclick={() => (composing = false)}>Annuler</button>{/if}
+          </div>
+          {#if composing}<p class="mb-3 text-[11.5px] text-muted">Remplace la décision précédente (gardée dans l'historique).</p>{/if}
+          <DecisionPanel {project} {branch} revision={entry.n} {pkg} {points} {agentWaiting} ondecided={decided} onjump={jump} />
+        </section>
+      {:else if wide && canDecide && currentDecision}
+        <section class="rounded-xl border border-border bg-surface p-3.5 text-[12.5px]" aria-label="Décision">
+          <Pill tone={DECISION_TONE[currentDecision.decision]}>{decisionLabel(currentDecision)}</Pill>
+          <p class="mt-1.5 text-muted">rev {currentDecision.revision} · {relTime(currentDecision.created_at)}</p>
+          <div class="mt-2.5 flex flex-col items-start gap-1">
+            <button class="text-accent hover:underline" onclick={() => jump('sec-decision')}>Voir la reprise ↓</button>
+            <button class="text-muted hover:text-text" onclick={() => (composing = true)}>Nouvelle décision…</button>
+          </div>
+        </section>
+      {/if}
       <ReviewRail {nav} {active} {pkg} artifacts={entry.artifacts} onjump={jump} ondiff={(ref) => open(ref, 'text')} onask={canDecide ? (path) => ask({ related_file: path }) : undefined} />
     </div>
   </aside>
@@ -542,5 +602,5 @@
 <style>
   :global(.ask-btn) { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--faint); flex-shrink: 0; }
   :global(.ask-btn:hover) { color: var(--accent); background: var(--accent-soft); }
-  :global(li.flash) { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
+  :global(.flash) { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
 </style>

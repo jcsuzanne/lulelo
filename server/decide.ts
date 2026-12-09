@@ -4,7 +4,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { validateDecision, isBranchName } from '../shared/validate.ts';
-import type { Decision, DecisionValue, FeedbackItem, ReviewDetail, ReviewPackage, ValidationIssue } from '../shared/types.ts';
+import type { Decision, DecisionValue, FeedbackItem, PointOutcome, ReviewDetail, ReviewPackage, ValidationIssue } from '../shared/types.ts';
+import { reviewPoints } from '../shared/points.ts';
 import type { Store } from './store.ts';
 
 export interface DecisionRequest {
@@ -14,10 +15,13 @@ export interface DecisionRequest {
   feedback: Omit<FeedbackItem, 'id'>[];
   /** Approbation + demande de merge vers cette branche (fait par l'agent, jamais par lulelo), puis suppression éventuelle de la branche. */
   merge?: { target: string; delete_branch?: boolean };
+  /** Sort de chaque point signalé ; le libellé est recalculé ici depuis la révision. */
+  points?: { ref: string; outcome: PointOutcome }[];
 }
 
 const DECISIONS = ['approved', 'changes_requested', 'rejected'];
-const SEVERITIES = ['required', 'suggested', 'question'];
+const SEVERITIES = ['required', 'suggested', 'question', 'answer'];
+const OUTCOMES = ['ok', 'feedback', 'skipped'];
 const pad = (n: number) => String(n).padStart(3, '0');
 
 function check(req: unknown, detail: ReviewDetail): { errors: ValidationIssue[]; pkg?: ReviewPackage; body?: DecisionRequest } {
@@ -31,6 +35,8 @@ function check(req: unknown, detail: ReviewDetail): { errors: ValidationIssue[];
   const pkg = latest?.package;
   if (!pkg) errors.push({ path: '$.revision', message: 'la révision est invalide : impossible de décider sur un paquet illisible' });
 
+  const points = pkg ? reviewPoints(pkg, detail.decisions) : [];
+  const pointLabel = new Map(points.map((x) => [x.ref, x.label]));
   const comment = typeof r.comment === 'string' ? r.comment.trim() : '';
   if (comment.length > 10000) errors.push({ path: '$.comment', message: 'trop long (max 10 000 caractères)' });
   const fb = Array.isArray(r.feedback) ? r.feedback : [];
@@ -39,12 +45,19 @@ function check(req: unknown, detail: ReviewDetail): { errors: ValidationIssue[];
     const p = `$.feedback[${i}]`;
     if (typeof f?.text !== 'string' || !f.text.trim()) errors.push({ path: `${p}.text`, message: 'texte vide' });
     else if (f.text.length > 5000) errors.push({ path: `${p}.text`, message: 'trop long' });
-    if (!SEVERITIES.includes(f?.severity)) errors.push({ path: `${p}.severity`, message: 'required, suggested ou question attendu' });
+    if (!SEVERITIES.includes(f?.severity)) errors.push({ path: `${p}.severity`, message: 'required, suggested, question ou answer attendu' });
     if (pkg) {
       if (f.related_check_id && !pkg.checks.some((c) => c.id === f.related_check_id)) errors.push({ path: `${p}.related_check_id`, message: 'preuve inconnue dans cette révision' });
       if (f.related_demonstration && !pkg.demonstrations.some((d) => d.path === f.related_demonstration)) errors.push({ path: `${p}.related_demonstration`, message: 'capture inconnue dans cette révision' });
       if (f.related_file && !pkg.change.files.some((x) => x.path === f.related_file)) errors.push({ path: `${p}.related_file`, message: 'fichier inconnu dans cette révision' });
+      if (f.related_point && !pointLabel.has(f.related_point)) errors.push({ path: `${p}.related_point`, message: 'point inconnu dans cette révision' });
     }
+  });
+  const pts = Array.isArray(r.points) ? r.points : [];
+  if (r.points !== undefined && !Array.isArray(r.points)) errors.push({ path: '$.points', message: 'liste attendue' });
+  pts.forEach((x, i) => {
+    if (!pointLabel.has(x?.ref)) errors.push({ path: `$.points[${i}].ref`, message: 'point inconnu dans cette révision' });
+    if (!OUTCOMES.includes(x?.outcome)) errors.push({ path: `$.points[${i}].outcome`, message: 'ok, feedback ou skipped attendu' });
   });
   if (r.decision === 'changes_requested' && fb.length === 0) errors.push({ path: '$.feedback', message: 'au moins une demande précise pour « demander des modifications »' });
   if (r.decision === 'rejected' && !comment) errors.push({ path: '$.comment', message: 'indiquer la raison du refus' });
@@ -69,7 +82,9 @@ function check(req: unknown, detail: ReviewDetail): { errors: ValidationIssue[];
         ...(f.related_check_id ? { related_check_id: f.related_check_id } : {}),
         ...(f.related_demonstration ? { related_demonstration: f.related_demonstration } : {}),
         ...(f.related_file ? { related_file: f.related_file } : {}),
+        ...(f.related_point ? { related_point: f.related_point } : {}),
       })),
+      ...(pts.length ? { points: pts.map((x) => ({ ref: x.ref, outcome: x.outcome })) } : {}),
       ...(r.merge ? { merge: { target: r.merge.target, ...(r.merge.delete_branch ? { delete_branch: true } : {}) } } : {}),
     },
   };
@@ -102,6 +117,7 @@ export async function saveDecision(store: Store, project: string, branch: string
     ...(body.comment ? { comment: body.comment } : {}),
     feedback: body.feedback.map((f) => ({ id: `fb-${pad(fbNext++)}`, ...f })),
     ...(body.merge ? { merge: body.merge } : {}),
+    ...(body.points ? { points: body.points.map((x) => ({ ref: x.ref, label: reviewPoints(pkg, detail.decisions).find((p) => p.ref === x.ref)!.label, outcome: x.outcome })) } : {}),
   };
   const v = validateDecision(decision);
   if (!v.ok) return { ok: false, errors: v.errors };
@@ -122,7 +138,7 @@ export async function saveDecision(store: Store, project: string, branch: string
   return { ok: true, errors: [], decision, handoff, files: { decision: decisionFile, handoff: handoffFile } };
 }
 
-const SEV = { required: 'requis', suggested: 'souhaité', question: 'question' } as const;
+const SEV = { required: 'requis', suggested: 'souhaité', question: 'question', answer: 'réponse à ta question' } as const;
 const STATUS = { passed: '✓ réussi', failed: '✗ échec', needs_review: '◉ à vérifier', not_run: '◌ non exécuté' } as const;
 const DEC = { approved: 'Approuvée', changes_requested: 'Modifications demandées', rejected: 'Refusée' } as const;
 
@@ -181,7 +197,25 @@ export function buildHandoff(detail: ReviewDetail, d: Decision, paths: { decisio
     }
     if (f.related_demonstration) out.push(`capture \`${f.related_demonstration}\``);
     if (f.related_file) out.push(`fichier \`${f.related_file}\``);
+    if (f.related_point?.startsWith('unc:')) {
+      const u = pkg.uncertainties[Number(f.related_point.slice(4))];
+      if (u) out.push(`${u.severity === 'question' ? 'ta question' : 'incertitude signalée'} « ${u.title} »`);
+    }
+    if (f.related_point?.startsWith('fb:')) out.push(`reprend la demande \`${f.related_point.slice(3)}\` (rouverte : la réponse ne convient pas)`);
     return out;
+  };
+
+  // Ce que le reviewer a fait des points signalés.
+  const pointsBlock = () => {
+    const ok = d.points?.filter((x) => x.outcome === 'ok') ?? [];
+    const skipped = d.points?.filter((x) => x.outcome === 'skipped') ?? [];
+    if (!ok.length && !skipped.length) return;
+    L.push('## Points signalés', '');
+    if (ok.length) { L.push('Validés par le reviewer (ne pas y revenir) :'); ok.forEach((x) => L.push(`- ${x.label}`)); L.push(''); }
+    if (skipped.length) {
+      L.push(d.decision === 'approved' ? 'Non examinés (approuvé sans les traiter) :' : 'Non examinés par le reviewer (ne rien supposer) :');
+      skipped.forEach((x) => L.push(`- ${x.label}`)); L.push('');
+    }
   };
 
   if (d.decision === 'approved') {
@@ -191,9 +225,13 @@ export function buildHandoff(detail: ReviewDetail, d: Decision, paths: { decisio
     if (d.merge) L.push(...mergeSteps(pkg, d, detail));
     if (d.feedback.length) {
       L.push('### Remarques facultatives', '');
-      d.feedback.forEach((f) => L.push(`- [${SEV[f.severity]}] ${f.text} (\`${f.id}\`)`));
+      d.feedback.forEach((f) => {
+        L.push(`- [${SEV[f.severity]}] ${f.text} (\`${f.id}\`)`);
+        describeLinks(f).forEach((l) => L.push(`  - ↳ ${l}`));
+      });
       L.push('');
     }
+    pointsBlock();
     L.push(`Fichier de décision : \`${paths.decisionFile}\``, '');
     return L.join('\n');
   }
@@ -211,13 +249,17 @@ export function buildHandoff(detail: ReviewDetail, d: Decision, paths: { decisio
     L.push('');
   }
 
+  pointsBlock();
+
   // Demandes de décisions antérieures restées ouvertes ou sans réponse.
   const responded = new Map<string, string>();
   for (const r of detail.revisions) for (const fr of r.package?.feedback_responses ?? []) responded.set(fr.feedback_id, fr.status);
   const previous = detail.decisions
     .filter((x) => x.decision_id !== d.decision_id && x.revision < d.revision)
     .flatMap((x) => x.feedback.map((f) => ({ ...f, rev: x.revision })))
-    .filter((f) => f.severity !== 'question' && responded.get(f.id) !== 'resolved' && responded.get(f.id) !== 'declined');
+    .filter((f) => f.severity !== 'question' && f.severity !== 'answer' && responded.get(f.id) !== 'resolved' && responded.get(f.id) !== 'declined')
+    // Validée par le reviewer, ou déjà rouverte dans une demande ci-dessus.
+    .filter((f) => !d.points?.some((x) => x.ref === `fb:${f.id}` && x.outcome === 'ok') && !d.feedback.some((x) => x.related_point === `fb:${f.id}`));
   if (previous.length) {
     L.push('## Demandes précédentes encore ouvertes', '');
     previous.forEach((f) => L.push(`- [${SEV[f.severity]}] ${f.text} — \`${f.id}\` (rev ${f.rev}, ${responded.get(f.id) === 'open' ? 'marquée ouverte' : 'sans réponse'})`));
