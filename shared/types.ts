@@ -132,6 +132,10 @@ export interface ReviewSummary {
   invalid?: string;
   /** Un agent attend une décision sur la dernière révision (lulelo wait). */
   agentWaiting?: boolean;
+  /** Branche cible si la revue est mergée (compte rendu de l'agent). */
+  mergedInto?: string;
+  /** Date de la dernière décision sur la dernière révision. */
+  decidedAt?: string;
 }
 
 export interface AgentState {

@@ -190,5 +190,13 @@ function summarize(d: ReviewDetail): ReviewSummary {
     },
     invalid: pkg ? undefined : (latest.errors?.[0]?.message ?? 'paquet invalide'),
     agentWaiting: d.agent.waiting?.revision === latest.n && d.status === 'to_review' ? true : undefined,
+    ...(() => {
+      const last = d.decisions.filter((x) => x.revision === latest.n).at(-1);
+      const merged = last ? d.merges[last.decision_id] : undefined;
+      return {
+        decidedAt: last?.created_at,
+        mergedInto: merged?.status === 'merged' ? merged.target : undefined,
+      };
+    })(),
   };
 }
