@@ -27,7 +27,7 @@ Dans une session Claude Code ouverte sur le projet (arbre propre, `pnpm dev` lan
 /lulelo réduire l'espacement du header sur mobile
 ```
 
-L'agent enchaîne seul : `lulelo up` (serveur en arrière-plan) → branche de tâche → travail → commit local `(rev 1)` → contrôles réels + captures Orca → publication → onglet lulelo ouvert dans Orca → **attente de ta décision** (`lulelo wait` en tâche de fond). Tu décides dans lulelo ; l'agent est réveillé, applique les demandes, committe `(rev 2)`, republie et attend de nouveau. À l'approbation, il propose le merge sans l'exécuter. Rien n'est jamais poussé.
+L'agent enchaîne seul : `lulelo up` (serveur en arrière-plan) → branche de tâche → travail → commit local `(rev 1)` → contrôles réels + captures Orca → publication → onglet lulelo ouvert dans Orca → **attente de ta décision** (`lulelo wait` en tâche de fond). Tu décides dans lulelo ; l'agent est réveillé, applique les demandes, committe `(rev 2)`, republie et attend de nouveau. À l'approbation, il propose le merge sans l'exécuter ; avec **Approuver et merger**, il fait lui-même l'avance rapide locale de la branche cible (garde-fous, compte rendu affiché dans lulelo). Rien n'est jamais poussé.
 
 `/lulelo` sans argument : publie ou reprend la revue de la branche courante.
 
@@ -76,14 +76,14 @@ Le paquet est validé, placé dans `<racine>/<projet>/<branche>/revisions/<n>/` 
 ## Boucle de reprise
 
 1. L'agent publie la révision *n* (`lulelo publish`).
-2. Dans lulelo : demandes liées à une preuve, une capture ou un fichier (icône 💬+ sur chaque élément), puis **Approuver**, **Demander des modifications** (au moins une demande) ou **Refuser** (raison obligatoire). Le brouillon survit au rechargement.
+2. Dans lulelo : demandes liées à une preuve, une capture ou un fichier (icône 💬+ sur chaque élément), puis **Approuver**, **Approuver et merger dans `<cible>`**, **Demander des modifications** (au moins une demande) ou **Refuser** (raison obligatoire). Le brouillon survit au rechargement.
 3. lulelo écrit `decisions/decision-NNN.json` (demandes `fb-NNN`, numérotées sur toute la revue) et `handoff/decision-NNN.md`.
 4. Transmission :
    - **Agent en attente** (`lulelo wait`, badge « Agent en attente de ta décision ») : il reçoit la décision dès l'enregistrement et écrit un accusé → « Reçu par l'agent ».
    - Sinon : **Copier le prompt de reprise** et le coller à l'agent. L'état reste « prêt à transmettre » jusqu'à un accusé ou une révision suivante (« Repris »). lulelo n'affiche jamais « reçu » par supposition.
 5. L'agent publie la révision *n+1* avec `changes_since_previous` et `feedback_responses` ; lulelo affiche ce qui est résolu, ouvert ou décliné.
 
-Une décision ne porte que sur la dernière révision valide. Elle est consultative : aucun merge, commit ni déploiement.
+Une décision ne porte que sur la dernière révision valide. lulelo ne touche jamais au dépôt : « Approuver et merger » est une demande faite à l'agent, qui vérifie les garde-fous (commit approuvé = tête de branche, arbre propre, avance rapide possible), fait l'avance rapide locale et rapporte le résultat (`lulelo merge-report`) : la revue passe en **Mergée** ou affiche la raison du refus. Jamais de push ni de déploiement.
 
 ## Contrat
 

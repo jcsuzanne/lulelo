@@ -7,11 +7,12 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { validatePackage, validateDecision, isSafeRelative } from '../shared/validate.ts';
 import type {
-  ArtifactInfo, Decision, ReviewDetail, ReviewPackage, ReviewStatus, ReviewSummary, RevisionEntry,
+  ArtifactInfo, Decision, MergeReport, ReviewDetail, ReviewPackage, ReviewStatus, ReviewSummary, RevisionEntry,
 } from '../shared/types.ts';
 
 import { SEGMENT_RE, MAX_ARTIFACT } from '../shared/package.ts';
 import { readAgentState } from './agent.ts';
+import { readMerges } from './merge.ts';
 export { SEGMENT_RE, MAX_ARTIFACT };
 const MAX_MANIFEST = 2 * 1024 * 1024;
 
@@ -74,7 +75,8 @@ export class Store {
 
     const { decisions, decisionErrors } = await this.readDecisions(dir);
     const agent = await readAgentState(dir);
-    return { project, branch, revisions, decisions, decisionErrors, status: deriveStatus(revisions, decisions), agent };
+    const merges = await readMerges(dir);
+    return { project, branch, revisions, decisions, decisionErrors, status: deriveStatus(revisions, decisions, merges), agent, merges };
   }
 
   private async readRevision(dir: string, n: number): Promise<RevisionEntry> {
@@ -158,11 +160,12 @@ export async function resolveArtifact(revDir: string, ref: string):
   return { ok: true, file: real, mime: type.mime, kind: type.kind, size: st.size };
 }
 
-export function deriveStatus(revisions: RevisionEntry[], decisions: Decision[]): ReviewStatus {
+export function deriveStatus(revisions: RevisionEntry[], decisions: Decision[], merges: Record<string, MergeReport> = {}): ReviewStatus {
   const latest = revisions.at(-1)?.n;
   if (latest === undefined) return 'to_review';
-  const onLatest = decisions.filter((d) => d.revision === latest);
-  return onLatest.at(-1)?.decision ?? 'to_review';
+  const last = decisions.filter((d) => d.revision === latest).at(-1);
+  if (last?.decision === 'approved' && merges[last.decision_id]?.status === 'merged') return 'merged';
+  return last?.decision ?? 'to_review';
 }
 
 function summarize(d: ReviewDetail): ReviewSummary {

@@ -3,7 +3,7 @@
 
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { validateDecision } from '../shared/validate.ts';
+import { validateDecision, isBranchName } from '../shared/validate.ts';
 import type { Decision, DecisionValue, FeedbackItem, ReviewDetail, ReviewPackage, ValidationIssue } from '../shared/types.ts';
 import type { Store } from './store.ts';
 
@@ -12,6 +12,8 @@ export interface DecisionRequest {
   decision: DecisionValue;
   comment?: string;
   feedback: Omit<FeedbackItem, 'id'>[];
+  /** Approbation + demande de merge vers cette branche (fait par l'agent, jamais par lulelo). */
+  merge?: { target: string };
 }
 
 const DECISIONS = ['approved', 'changes_requested', 'rejected'];
@@ -46,6 +48,11 @@ function check(req: unknown, detail: ReviewDetail): { errors: ValidationIssue[];
   });
   if (r.decision === 'changes_requested' && fb.length === 0) errors.push({ path: '$.feedback', message: 'au moins une demande précise pour « demander des modifications »' });
   if (r.decision === 'rejected' && !comment) errors.push({ path: '$.comment', message: 'indiquer la raison du refus' });
+  if (r.merge !== undefined) {
+    if (r.decision !== 'approved') errors.push({ path: '$.merge', message: 'un merge ne peut accompagner qu\'une approbation' });
+    if (!isBranchName(r.merge?.target)) errors.push({ path: '$.merge.target', message: 'nom de branche cible invalide' });
+    else if (pkg && r.merge.target === pkg.source.branch) errors.push({ path: '$.merge.target', message: 'la cible doit être différente de la branche revue' });
+  }
 
   if (errors.length) return { errors };
   return {
@@ -62,6 +69,7 @@ function check(req: unknown, detail: ReviewDetail): { errors: ValidationIssue[];
         ...(f.related_demonstration ? { related_demonstration: f.related_demonstration } : {}),
         ...(f.related_file ? { related_file: f.related_file } : {}),
       })),
+      ...(r.merge ? { merge: { target: r.merge.target } } : {}),
     },
   };
 }
@@ -92,6 +100,7 @@ export async function saveDecision(store: Store, project: string, branch: string
     reviewer,
     ...(body.comment ? { comment: body.comment } : {}),
     feedback: body.feedback.map((f) => ({ id: `fb-${pad(fbNext++)}`, ...f })),
+    ...(body.merge ? { merge: body.merge } : {}),
   };
   const v = validateDecision(decision);
   if (!v.ok) return { ok: false, errors: v.errors };
@@ -115,6 +124,31 @@ export async function saveDecision(store: Store, project: string, branch: string
 const SEV = { required: 'requis', suggested: 'souhaité', question: 'question' } as const;
 const STATUS = { passed: '✓ réussi', failed: '✗ échec', needs_review: '◉ à vérifier', not_run: '◌ non exécuté' } as const;
 const DEC = { approved: 'Approuvée', changes_requested: 'Modifications demandées', rejected: 'Refusée' } as const;
+
+/** Procédure de merge confiée à l'agent : garde-fous, avance rapide locale, compte rendu. */
+function mergeSteps(pkg: ReviewPackage, d: Decision, review: { project: string; branch: string }): string[] {
+  const target = d.merge!.target;
+  const br = pkg.source.branch;
+  const commit = pkg.source.commit;
+  const report = (s: string) => `lulelo merge-report ${review.project} ${review.branch} --decision ${d.decision_id} ${s} --json`;
+  return [
+    `## Merge demandé : \`${br}\` → \`${target}\``, '',
+    'Avance rapide **locale** uniquement : pas de push, pas de déploiement, pas de commit de merge, pas de rebase. lulelo ne touche pas au dépôt : c\'est à toi de le faire, dans le dossier du projet.', '',
+    'Garde-fous (le premier qui échoue arrête tout → compte rendu `refused` avec la raison) :',
+    `1. La tête de \`${br}\` est le commit approuvé${commit ? ` \`${commit}\`` : ' (source.commit absent : comparer au dernier commit publié)'} : \`git rev-parse ${br}\`. Un commit ajouté après la revue n'a pas été relu.`,
+    '2. Arbre de travail propre : `git status --porcelain` vide.',
+    `3. Avance rapide possible : \`git merge-base --is-ancestor ${target} ${br}\` (sinon \`${target}\` a avancé : ne pas créer de merge).`,
+    '',
+    'Merge :',
+    `- Si la branche courante est \`${target}\` : \`git merge --ff-only ${br}\`.`,
+    `- Sinon : \`git fetch . ${br}:${target}\` (avance \`${target}\` sans changer de branche : les fichiers servis par un serveur de dev ne bougent pas). Si \`${target}\` est extraite dans un autre worktree, y faire \`git merge --ff-only ${br}\`.`,
+    '',
+    'Compte rendu (obligatoire, affiché dans lulelo) :',
+    `- Réussi : \`${report(`--status merged --commit $(git rev-parse --short ${target})`)}\``,
+    `- Refusé : \`${report('--status refused --reason "<garde-fou non respecté>"')}\``,
+    '',
+  ];
+}
 
 /** Handoff Markdown lisible par un agent (et par un humain). */
 export function buildHandoff(detail: ReviewDetail, d: Decision, paths: { decisionFile: string; revisionDir: string; root: string }): string {
@@ -142,7 +176,10 @@ export function buildHandoff(detail: ReviewDetail, d: Decision, paths: { decisio
   };
 
   if (d.decision === 'approved') {
-    L.push('Aucune correction requise. La revue est approuvée localement : rien n\'a été mergé, commité ni déployé par lulelo.', '');
+    L.push(d.merge
+      ? 'Aucune correction requise. Le reviewer approuve et demande le merge ci-dessous. lulelo n\'a rien mergé lui-même.'
+      : 'Aucune correction requise. La revue est approuvée localement : rien n\'a été mergé, commité ni déployé par lulelo.', '');
+    if (d.merge) L.push(...mergeSteps(pkg, d, detail));
     if (d.feedback.length) {
       L.push('### Remarques facultatives', '');
       d.feedback.forEach((f) => L.push(`- [${SEV[f.severity]}] ${f.text} (\`${f.id}\`)`));

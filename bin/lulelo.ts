@@ -4,7 +4,8 @@
 //   lulelo up [--port]                                    lance le serveur en arrière-plan s'il ne tourne pas
 //   lulelo publish <dossier-paquet> [--root] [--json]     publie un paquet (usage agent)
 //   lulelo status <projet> <branche> [--json]             état d'une revue
-//   lulelo wait <projet> <branche> [--revision n] [--json]  attend la décision (usage agent)
+//   lulelo wait <projet> <branche> [--revision n] [--after id] [--json]  attend la décision (usage agent)
+//   lulelo merge-report <projet> <branche> --decision id --status merged|refused …  compte rendu de merge (usage agent)
 // Racine par défaut : ~/.ai-review (ou LULELO_ROOT).
 
 import os from 'node:os';
@@ -23,6 +24,12 @@ const { values, positionals } = parseArgs({
     revision: { type: 'string' },
     timeout: { type: 'string', default: '480' },
     agent: { type: 'string' },
+    after: { type: 'string' },
+    decision: { type: 'string' },
+    status: { type: 'string' },
+    target: { type: 'string' },
+    commit: { type: 'string' },
+    reason: { type: 'string' },
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
@@ -44,11 +51,19 @@ const HELP = `lulelo — espace local de revue
       État d'une revue : prochaine révision, review_id, dernière décision et son handoff.
       Projet et branche sont normalisés comme à la publication (feature/x → feature--x).
 
-  lulelo wait <projet> <branche> [--revision <n>] [--timeout <min>] [--agent <nom>] [--json]
+  lulelo wait <projet> <branche> [--revision <n>] [--after <decision-id>] [--timeout <min>] [--agent <nom>] [--json]
       Attend une décision sur la révision (défaut : la dernière), puis affiche le handoff.
+      --after ignore les décisions déjà traitées (jusqu'à celle-ci incluse) : pour attendre une
+      nouvelle décision sur une révision déjà décidée (ex. « Approuver et merger » après « Approuver »).
+      Sortie JSON : merge = { target, branch, commit } si le reviewer demande un merge.
       lulelo indique « agent en attente », puis « reçu par l'agent » (accusé écrit ici).
       Sortie : 0 décision reçue · 2 délai dépassé (défaut 480 min) · 3 révision plus récente publiée
                · 4 session parente terminée · 1 erreur.
+
+  lulelo merge-report <projet> <branche> --decision <id> --status merged|refused
+                      [--commit <sha>] [--reason <texte>] [--target <branche>] [--agent <nom>] [--json]
+      Compte rendu d'un merge demandé dans lulelo, fait par l'agent (lulelo ne touche jamais à git).
+      merged exige --commit (commit de la cible après merge) ; refused exige --reason.
 
   --root   dossier des revues (défaut : $LULELO_ROOT ou ~/.ai-review)
   --port   port local (défaut : 4747)
@@ -116,6 +131,8 @@ if (cmd === 'status') {
       file: path.join(dir!, 'decisions', `${last.decision_id}.json`),
       handoff: path.join(dir!, 'handoff', `${last.decision_id}.md`),
       feedback_ids: last.feedback.map((f) => f.id),
+      merge: last.merge ?? null,
+      merge_report: d!.merges[last.decision_id] ?? null,
     } : null,
     url: `http://127.0.0.1:${values.port}/#/r/${project}/${branch}`,
   };
@@ -181,6 +198,9 @@ if (cmd === 'wait') {
   const latestN = first!.revisions.at(-1)!.n;
   const rev = values.revision ? Number(values.revision) : latestN;
   if (!Number.isInteger(rev) || !first!.revisions.some((r) => r.n === rev)) fail(1, 'bad_revision', `Révision ${values.revision} introuvable.`);
+  const afterN = values.after ? Number(/^decision-(\d{1,6})$/.exec(values.after)?.[1]) : 0;
+  if (values.after && !afterN) fail(1, 'bad_after', `--after attend un identifiant decision-NNN (reçu « ${values.after} »).`);
+  const decN = (id: string) => Number(/^decision-(\d+)$/.exec(id)?.[1] ?? 0);
   const timeoutMs = Math.max(0, Number(values.timeout) || 0) * 60_000;
   const started = Date.now();
   const initialPpid = process.ppid;
@@ -192,7 +212,7 @@ if (cmd === 'wait') {
 
   for (;;) {
     const d = await store.getReview(project!, branch!);
-    const dec = d?.decisions.filter((x) => x.revision === rev).at(-1);
+    const dec = d?.decisions.filter((x) => x.revision === rev && decN(x.decision_id) > afterN).at(-1);
     if (d && dec) {
       await markDelivered(dir!, dec.decision_id);
       await clearWaiting(dir!);
@@ -202,7 +222,12 @@ if (cmd === 'wait') {
       const out = {
         ok: true, decision_id: dec.decision_id, decision: dec.decision, revision: rev, next_revision: d.revisions.at(-1)!.n + 1,
         file: path.join(dir!, 'decisions', `${dec.decision_id}.json`), handoff: path.join(dir!, 'handoff', `${dec.decision_id}.md`),
-        feedback_ids: dec.feedback.map((f) => f.id), handoff_markdown: md,
+        feedback_ids: dec.feedback.map((f) => f.id),
+        merge: dec.merge ? (() => {
+          const pkg = d.revisions.find((r) => r.n === rev)?.package;
+          return { target: dec.merge.target, branch: pkg?.source.branch ?? null, commit: pkg?.source.commit ?? null };
+        })() : null,
+        handoff_markdown: md,
       };
       if (values.json) console.log(JSON.stringify(out, null, 2));
       else console.log(`Décision : ${dec.decision} sur rev ${rev} (${dec.decision_id})\n\n${md}`);
@@ -213,6 +238,26 @@ if (cmd === 'wait') {
     if (timeoutMs && Date.now() - started > timeoutMs) { await clearWaiting(dir!); fail(2, 'timeout', `Aucune décision après ${values.timeout} min.`); }
     await new Promise((r) => setTimeout(r, 1500));
   }
+}
+
+if (cmd === 'merge-report') {
+  const [, projectArg, branchArg] = positionals;
+  const usage = 'Usage : lulelo merge-report <projet> <branche> --decision <id> --status merged|refused [--commit <sha>] [--reason <texte>]';
+  if (!projectArg || !branchArg || !values.decision || !values.status) { console.error(usage); process.exit(1); }
+  if (values.status !== 'merged' && values.status !== 'refused') { console.error(`--status : merged ou refused attendu\n${usage}`); process.exit(1); }
+  const { Store } = await import('../server/store.ts');
+  const { slugify } = await import('../shared/package.ts');
+  const { saveMergeReport } = await import('../server/merge.ts');
+  const project = slugify(projectArg), branch = slugify(branchArg);
+  const r = project && branch
+    ? await saveMergeReport(new Store(root), project, branch, {
+      decision_id: values.decision, status: values.status, target: values.target, commit: values.commit, reason: values.reason, agent: values.agent,
+    })
+    : { ok: false, errors: [{ path: '$', message: 'projet ou branche invalide' }] };
+  if (values.json) console.log(JSON.stringify(r, null, 2));
+  else if (r.ok) console.log(`✓ Compte rendu enregistré : ${values.status} (${values.decision})`);
+  else { console.error('✗ Compte rendu refusé'); for (const e of r.errors) console.error(`  ${e.path} — ${e.message}`); }
+  process.exit(r.ok ? 0 : 1);
 }
 
 if (cmd) { console.error(`Commande inconnue : ${cmd}\n\n${HELP}`); process.exit(1); }

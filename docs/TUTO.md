@@ -49,14 +49,15 @@ L'en-tête affiche **Agent en attente de ta décision** (sablier aussi dans la l
 
 - Examine : résultat, captures, à examiner, preuves, fichiers.
 - 💬+ sur une capture / preuve / fichier → demande liée.
-- **Demander des modifications**, **Approuver** ou **Refuser**.
+- **Demander des modifications**, **Approuver**, **Approuver et merger dans `main`** (cible modifiable) ou **Refuser**.
 
 Le bloc Reprise passe à **Reçu par l'agent** en quelques secondes. Pas de copier-coller.
 
 ## 4. La boucle tourne seule
 
 - **Modifications demandées** → l'agent applique chaque `fb-…`, commit `(rev 2)`, republie, attend de nouveau. L'onglet lulelo se met à jour tout seul (rev 2, bandeau « Depuis rev 1 » avec la réponse à chaque demande).
-- **Approuvé** → l'agent résume et **propose** `git switch main && git merge --ff-only <branche>`. À toi de le lancer (ou de lui dire de le faire).
+- **Approuvé** → l'agent résume et **propose** `git switch main && git merge --ff-only <branche>`. Il reste à l'écoute : tu peux encore cliquer **Approuver et merger** sur la même révision.
+- **Approuvé et merger** → l'agent vérifie que la branche n'a pas bougé depuis la revue, que l'arbre est propre et que `main` peut avancer sans commit de merge, puis avance `main` localement. Le panneau de décision affiche « Mergé dans main · <commit> » (statut **Mergée** dans la liste) ou la raison du refus. Rien n'est poussé ni déployé.
 - **Refusé** → il s'arrête et te demande la suite.
 
 Tu peux lui parler dans le chat pendant l'attente : il répond, l'attente continue.

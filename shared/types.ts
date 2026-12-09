@@ -9,7 +9,8 @@ export type Severity = 'high' | 'medium' | 'low' | 'question';
 export type FileStatus = 'added' | 'modified' | 'deleted' | 'renamed';
 export type FeedbackResponseStatus = 'resolved' | 'open' | 'declined';
 export type DecisionValue = 'approved' | 'changes_requested' | 'rejected';
-export type ReviewStatus = 'to_review' | DecisionValue;
+export type ReviewStatus = 'to_review' | DecisionValue | 'merged';
+export type MergeStatus = 'merged' | 'refused';
 
 export interface ReviewPackage {
   schema_version: string;
@@ -17,7 +18,8 @@ export interface ReviewPackage {
   revision: number;
   created_at: string;
   project: { name: string; platform: string; root_label?: string };
-  source: { branch: string; worktree?: string; commit?: string };
+  /** base : branche d'où part la branche de travail, cible proposée pour le merge. */
+  source: { branch: string; worktree?: string; commit?: string; base?: string };
   agent: { id: string; name: string; run_id?: string };
   change: {
     title: string;
@@ -71,6 +73,22 @@ export interface Decision {
   reviewer: string;
   comment?: string;
   feedback: FeedbackItem[];
+  /** Présent sur une approbation : le reviewer demande à l'agent de merger (avance rapide locale, sans push). */
+  merge?: { target: string };
+}
+
+/** Compte rendu de merge écrit par l'agent (lulelo merge-report) : <revue>/merges/<decision_id>.json. */
+export interface MergeReport {
+  schema_version: string;
+  decision_id: string;
+  status: MergeStatus;
+  target: string;
+  /** Commit de la cible après merge. */
+  commit?: string;
+  /** Raison d'un refus (garde-fou non respecté). */
+  reason?: string;
+  reported_at: string;
+  agent?: string;
 }
 
 /** Statut d'un artefact référencé, calculé par le serveur. */
@@ -126,4 +144,6 @@ export interface ReviewDetail {
   decisionErrors: { file: string; message: string }[];
   status: ReviewStatus;
   agent: AgentState;
+  /** decision_id → compte rendu de merge. */
+  merges: Record<string, MergeReport>;
 }

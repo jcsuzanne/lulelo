@@ -35,7 +35,7 @@
         "changes_requested",
         "rejected"
       ],
-      "description": "Consultatif : n'entraîne ni merge ni déploiement."
+      "description": "Consultatif : lulelo ne merge ni ne déploie jamais lui-même."
     },
     "created_at": {
       "type": "string",
@@ -79,6 +79,20 @@
           "related_demonstration": {
             "type": "string"
           }
+        }
+      }
+    },
+    "merge": {
+      "type": "object",
+      "required": [
+        "target"
+      ],
+      "description": "Uniquement avec approved : le reviewer demande à l'agent une avance rapide locale de target jusqu'à la branche revue (garde-fous, sans push). Le résultat arrive dans merges/<decision_id>.json (merge-report.v1.json).",
+      "properties": {
+        "target": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._/-]{1,200}$",
+          "description": "Branche cible (ex. main)."
         }
       }
     }

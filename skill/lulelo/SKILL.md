@@ -63,7 +63,7 @@ Rien à committer (tâche sans changement) → ne pas publier, expliquer.
 ## 4. Publier
 
 Suivre `publish-review` A (status → paquet en `$TMPDIR/lulelo-pkg/…` → contrôles réels → captures Orca → diffs `git diff $BASE...HEAD` → manifest → `lulelo publish --json`).
-- `source.commit` = commit de la révision.
+- `source.commit` = commit de la révision. `source.base` = `BASE` (cible proposée par « Approuver et merger »).
 - Révision > 1 : `changes_since_previous` (diff du commit de la rev précédente à HEAD) + `feedback_responses` (une par `fb-…`).
 
 Après succès, **rev 1 seulement** : ouvrir la revue dans Orca (`orca tab create --url "http://127.0.0.1:4747/#/r/<projet>/<branche>" --json`) ; les révisions suivantes s'affichent d'elles-mêmes dans l'onglet ouvert.
@@ -84,10 +84,34 @@ Si l'utilisateur écrit dans le chat avant de décider, réponds-lui ; l'attente
 
 ## 5. Reprendre quand la décision arrive
 
-Lire la sortie JSON de `lulelo wait` (`decision`, `feedback_ids`, `handoff_markdown`, `next_revision`) :
+Lire la sortie JSON de `lulelo wait` (`decision`, `decision_id`, `feedback_ids`, `merge`, `handoff_markdown`, `next_revision`) :
 
 - `changes_requested` → appliquer chaque `fb-…` du handoff (et les demandes encore ouvertes), puis étapes 3 → 4 → 4b avec `revision = next_revision`. Une demande que tu refuses ou ne peux pas faire : `declined` / `open` argumenté, pas de silence.
-- `approved` → fin de boucle. Résumer, puis proposer (sans l'exécuter) : `git switch <BASE> && git merge --ff-only <branche>`. Rien n'est poussé.
+- `approved` **sans** `merge` → résumer, proposer (sans l'exécuter) `git switch <BASE> && git merge --ff-only <branche>`, puis relancer l'attente en tâche de fond pour un éventuel « Approuver et merger » sur la même révision : `lulelo wait <projet> <branche> --revision <n> --after <decision_id> --agent "Claude Code" --json`.
+- `approved` **avec** `merge: { target, branch, commit }` → l'utilisateur t'autorise ce merge-là, et rien d'autre (5b).
 - `rejected` → arrêter, ne rien annuler, résumer le commentaire, demander la suite.
+
+### 5b. Merge demandé dans lulelo
+
+Avance rapide **locale** de `target` jusqu'à `branch`, dans le dossier du dépôt. Jamais de push, de déploiement, de commit de merge, de rebase ni de résolution de conflit. Garde-fous dans l'ordre, le premier qui échoue arrête tout :
+
+```sh
+git rev-parse <branch>                      # doit commencer par merge.commit (commit approuvé) ; sinon : commit non relu
+git status --porcelain                      # doit être vide
+git merge-base --is-ancestor <target> <branch>   # sinon : <target> a avancé, pas d'avance rapide possible
+```
+
+Merge :
+- branche courante = `target` → `git merge --ff-only <branch>` ;
+- sinon → `git fetch . <branch>:<target>` (avance `target` sans changer de branche : un serveur de dev en cours sert toujours les mêmes fichiers). Si `target` est extraite dans un autre worktree, y lancer `git merge --ff-only <branch>`.
+
+Puis toujours un compte rendu, affiché dans lulelo :
+
+```sh
+lulelo merge-report <projet> <branche> --decision <decision_id> --status merged --commit "$(git rev-parse --short <target>)" --agent "Claude Code" --json
+lulelo merge-report <projet> <branche> --decision <decision_id> --status refused --reason "<garde-fou non respecté, en clair>" --agent "Claude Code" --json
+```
+
+Ensuite : résumer (cible, commit, rien de poussé). La branche de tâche n'est pas supprimée ; proposer `git push` et le déploiement sans les lancer. Refus → dire lequel des garde-fous a échoué et comment le lever.
 
 Codes de sortie de `lulelo wait` : 2 délai dépassé · 3 révision plus récente publiée · 4 session parente terminée → le signaler et relancer l'attente sur la bonne révision si pertinent (jamais en boucle aveugle).

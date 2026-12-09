@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lulelo.local/schema/merge-report.v1.json",
+  "title": "Compte rendu de merge lulelo v1",
+  "description": "Écrit par `lulelo merge-report` (agent) dans <racine>/<projet>/<branche>/merges/<decision_id>.json. lulelo ne touche jamais à git : il affiche ce compte rendu.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "decision_id",
+    "status",
+    "target",
+    "reported_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.\\d+$"
+    },
+    "decision_id": {
+      "type": "string",
+      "pattern": "^decision-\\d{1,6}$"
+    },
+    "status": {
+      "enum": [
+        "merged",
+        "refused"
+      ]
+    },
+    "target": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._/-]{1,200}$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{4,64}$",
+      "description": "Commit de la cible après merge (obligatoire si merged)."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Garde-fou non respecté (obligatoire si refused)."
+    },
+    "reported_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "agent": {
+      "type": "string"
+    }
+  }
+}

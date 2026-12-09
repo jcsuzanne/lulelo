@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { Copy, Check, Download, FileJson, FileText, CircleDot, CircleCheck, ChevronDown } from '@lucide/svelte';
+  import { Copy, Check, Download, FileJson, FileText, CircleDot, CircleCheck, ChevronDown, GitMerge, CircleX, Hourglass } from '@lucide/svelte';
   import { api } from '../lib/api.ts';
   import { relTime, fmtDate } from '../lib/format.ts';
-  import type { Decision } from '../../shared/types.ts';
+  import type { Decision, MergeReport } from '../../shared/types.ts';
 
-  let { project, branch, decision, laterRevision, delivered }: {
-    project: string; branch: string; decision: Decision; laterRevision?: number; delivered?: string;
+  let { project, branch, decision, laterRevision, delivered, merge }: {
+    project: string; branch: string; decision: Decision; laterRevision?: number; delivered?: string; merge?: MergeReport;
   } = $props();
 
   let data = $state<{ markdown: string; generated: boolean; path: string | null; decisionPath: string } | null>(null);
@@ -29,6 +29,26 @@
 </script>
 
 <div class="rounded-xl border border-border bg-surface-2/50">
+  {#if decision.merge}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-3">
+      {#if merge?.status === 'merged'}
+        <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ok" title={fmtDate(merge.reported_at)}>
+          <GitMerge size={14} strokeWidth={2} /> Mergé dans <span class="font-mono">{merge.target}</span> · <span class="font-mono">{merge.commit}</span>
+        </span>
+        <span class="text-[12px] text-muted">Avance rapide locale par {merge.agent ?? "l'agent"} · {relTime(merge.reported_at)}. Rien n'a été poussé ni déployé.</span>
+      {:else if merge?.status === 'refused'}
+        <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ko" title={fmtDate(merge.reported_at)}>
+          <CircleX size={14} strokeWidth={2} /> Merge refusé par l'agent
+        </span>
+        <span class="text-[12px] text-muted">{merge.reason}</span>
+      {:else}
+        <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent">
+          <Hourglass size={14} strokeWidth={2} /> Merge demandé dans <span class="font-mono">{decision.merge.target}</span>
+        </span>
+        <span class="text-[12px] text-muted">{delivered ? "L'agent vérifie les garde-fous et fait l'avance rapide." : "En attente d'un agent : aucun n'a encore reçu la demande."}</span>
+      {/if}
+    </div>
+  {/if}
   <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
     {#if laterRevision}
       <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ok">
@@ -38,7 +58,7 @@
       <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ok" title={fmtDate(delivered)}>
         <CircleCheck size={14} strokeWidth={2} /> Reçu par l'agent · {relTime(delivered)}
       </span>
-      <span class="text-[12px] text-muted">{needsAgent ? (decision.decision === 'rejected' ? "Il s'arrête et attend tes instructions." : 'Il prépare la révision suivante.') : "Rien n'a été mergé ni déployé."}</span>
+      <span class="text-[12px] text-muted">{needsAgent ? (decision.decision === 'rejected' ? "Il s'arrête et attend tes instructions." : 'Il prépare la révision suivante.') : decision.merge ? 'Le merge est entre ses mains ; rien ne sera poussé ni déployé.' : "Rien n'a été mergé ni déployé."}</span>
     {:else if needsAgent}
       <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-warn">
         <CircleDot size={14} strokeWidth={2} /> Exporté · prêt à transmettre
@@ -48,7 +68,7 @@
       <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ok">
         <CircleCheck size={14} strokeWidth={2} /> Décision enregistrée
       </span>
-      <span class="text-[12px] text-muted">Rien n'a été mergé ni déployé.</span>
+      <span class="text-[12px] text-muted">{decision.merge ? 'lulelo ne merge pas lui-même : la demande attend un agent.' : "Rien n'a été mergé ni déployé."}</span>
     {/if}
   </div>
 

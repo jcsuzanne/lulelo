@@ -1,16 +1,19 @@
 <script lang="ts">
-  import { tick } from 'svelte';
-  import { Plus, X, Check, PenLine, Ban, TriangleAlert, LoaderCircle } from '@lucide/svelte';
+  import { tick, untrack } from 'svelte';
+  import { Plus, X, Check, PenLine, Ban, TriangleAlert, LoaderCircle, GitMerge } from '@lucide/svelte';
   import { draft, persist, addItem, removeItem, clearDraft } from '../lib/draft.svelte.ts';
   import { api } from '../lib/api.ts';
   import type { DecisionValue, ReviewPackage, ValidationIssue, Decision } from '../../shared/types.ts';
 
-  let { project, branch, revision, pkg, ondecided }: {
-    project: string; branch: string; revision: number; pkg: ReviewPackage; ondecided: (d: Decision) => void;
+  let { project, branch, revision, pkg, agentWaiting = false, ondecided }: {
+    project: string; branch: string; revision: number; pkg: ReviewPackage; agentWaiting?: boolean; ondecided: (d: Decision) => void;
   } = $props();
 
-  let sending = $state<DecisionValue | null>(null);
-  let confirmApprove = $state(false);
+  type Action = DecisionValue | 'merge';
+  let sending = $state<Action | null>(null);
+  let confirmApprove = $state<'approved' | 'merge' | null>(null);
+  // Cible du merge, modifiable : base déclarée par l'agent, sinon main (valeur initiale seulement).
+  let mergeTarget = $state(untrack(() => pkg.source.base) ?? 'main');
   let errors = $state<ValidationIssue[]>([]);
 
   const SEVS = [
@@ -51,20 +54,23 @@
     return null;
   }
 
-  async function submit(d: DecisionValue) {
+  async function submit(action: Action) {
     errors = [];
+    const d: DecisionValue = action === 'merge' ? 'approved' : action;
     const b = blocker(d);
     if (b) { errors = [{ path: '', message: b }]; return; }
-    if (d === 'approved' && (failed || notRun) && !confirmApprove) { confirmApprove = true; return; }
-    sending = d;
+    if (action === 'merge' && !mergeTarget.trim()) { errors = [{ path: '', message: 'Indiquer la branche cible du merge.' }]; return; }
+    if ((action === 'approved' || action === 'merge') && (failed || notRun) && confirmApprove !== action) { confirmApprove = action; return; }
+    sending = action;
     try {
       const r = await api.decide(project, branch, {
         revision,
         decision: d,
         comment: draft.comment.trim() || undefined,
         feedback: filled.map(({ key: _k, ...f }) => ({ ...f, text: f.text.trim() })),
+        ...(action === 'merge' ? { merge: { target: mergeTarget.trim() } } : {}),
       });
-      if (r.ok && r.decision) { clearDraft(); confirmApprove = false; ondecided(r.decision); }
+      if (r.ok && r.decision) { clearDraft(); confirmApprove = null; ondecided(r.decision); }
       else errors = r.errors;
     } catch (e) {
       errors = [{ path: '', message: (e as Error).message }];
@@ -157,10 +163,10 @@
     <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
       <TriangleAlert size={14} strokeWidth={2} />
       <span class="flex-1">
-        {#if failed}{failed} preuve{failed > 1 ? 's' : ''} en échec{/if}{#if failed && notRun}, {/if}{#if notRun}{notRun} contrôle{notRun > 1 ? 's' : ''} non fait{notRun > 1 ? 's' : ''} ou à vérifier{/if}. Approuver quand même ?
+        {#if failed}{failed} preuve{failed > 1 ? 's' : ''} en échec{/if}{#if failed && notRun}, {/if}{#if notRun}{notRun} contrôle{notRun > 1 ? 's' : ''} non fait{notRun > 1 ? 's' : ''} ou à vérifier{/if}. {confirmApprove === 'merge' ? 'Approuver et merger' : 'Approuver'} quand même ?
       </span>
-      <button class="rounded-md px-2 py-1 text-muted hover:text-text" onclick={() => (confirmApprove = false)}>Annuler</button>
-      <button class="rounded-md bg-ok px-2.5 py-1 font-medium text-white" onclick={() => submit('approved')}>Approuver quand même</button>
+      <button class="rounded-md px-2 py-1 text-muted hover:text-text" onclick={() => (confirmApprove = null)}>Annuler</button>
+      <button class="rounded-md bg-ok px-2.5 py-1 font-medium text-white" onclick={() => submit(confirmApprove!)}>{confirmApprove === 'merge' ? 'Approuver et merger quand même' : 'Approuver quand même'}</button>
     </div>
   {/if}
 
@@ -169,6 +175,18 @@
       disabled={!!sending} onclick={() => submit('approved')}>
       {#if sending === 'approved'}<LoaderCircle size={14} class="animate-spin" />{:else}<Check size={14} strokeWidth={2} />{/if} Approuver
     </button>
+    <span class="inline-flex items-stretch overflow-hidden rounded-lg border border-ok/60">
+      <button class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-ok transition hover:bg-ok-soft disabled:opacity-50"
+        disabled={!!sending} title="Approuver et demander à l'agent une avance rapide locale de {mergeTarget || '…'} (sans push)" onclick={() => submit('merge')}>
+        {#if sending === 'merge'}<LoaderCircle size={14} class="animate-spin" />{:else}<GitMerge size={14} strokeWidth={2} />{/if} Approuver et merger dans
+      </button>
+      <input
+        bind:value={mergeTarget}
+        aria-label="Branche cible du merge"
+        spellcheck="false"
+        class="w-[96px] border-l border-ok/40 bg-transparent px-2 font-mono text-[12px] text-ok outline-none focus:bg-ok-soft"
+      />
+    </span>
     <button class="inline-flex items-center gap-1.5 rounded-lg bg-warn px-3 py-1.5 text-[13px] font-medium text-white transition hover:brightness-110 disabled:opacity-50"
       disabled={!!sending} title={blocker('changes_requested') ?? ''} onclick={() => submit('changes_requested')}>
       {#if sending === 'changes_requested'}<LoaderCircle size={14} class="animate-spin" />{:else}<PenLine size={14} strokeWidth={2} />{/if} Demander des modifications
@@ -178,5 +196,7 @@
       {#if sending === 'rejected'}<LoaderCircle size={14} class="animate-spin" />{:else}<Ban size={14} strokeWidth={2} />{/if} Refuser
     </button>
   </div>
-  <p class="mt-2 text-[11.5px] text-faint">Décision locale et consultative sur la rev {revision} : aucun merge, commit ni déploiement.</p>
+  <p class="mt-2 text-[11.5px] text-faint">
+    Décision locale sur la rev {revision} : lulelo ne touche pas au dépôt. « Approuver et merger » confie à l'agent une avance rapide locale de la branche cible (garde-fous, sans push ni déploiement){agentWaiting ? '.' : ' : aucun agent n\'attend, le merge se fera à sa reprise.'}
+  </p>
 </div>

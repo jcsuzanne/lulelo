@@ -11,6 +11,7 @@
     { key: 'to_review', label: 'À examiner' },
     { key: 'changes_requested', label: 'Modifications demandées' },
     { key: 'approved', label: 'Approuvées' },
+    { key: 'merged', label: 'Mergées' },
     { key: 'rejected', label: 'Refusées' },
   ];
 

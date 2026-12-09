@@ -78,13 +78,16 @@
   const FB_SEV = { required: 'Requis', suggested: 'Souhaité', question: 'Question' } as const;
   const FB_TONE = { required: 'ko', suggested: 'warn', question: 'accent' } as const;
   const DECISION_LABEL = { approved: 'Approuvée', changes_requested: 'Modifications demandées', rejected: 'Refusée' } as const;
+  const decisionLabel = (d: { decision: keyof typeof DECISION_LABEL; merge?: { target: string } }) => d.merge ? `Approuvée + merge → ${d.merge.target}` : DECISION_LABEL[d.decision];
   const DECISION_TONE = { approved: 'ok', changes_requested: 'warn', rejected: 'ko' } as const;
 
   // Décision : uniquement sur la dernière révision, si elle est valide.
   const latestN = $derived(detail?.revisions.at(-1)?.n);
   const canDecide = $derived(!!pkg && entry?.n === latestN);
   const currentDecision = $derived(detail?.decisions.filter((d) => d.revision === latestN).at(-1));
-  const agentWaiting = $derived(!!detail?.agent.waiting && detail.agent.waiting.revision === latestN && !currentDecision);
+  // Agent en attente d'une décision : aucune sur cette révision, ou il a déjà reçu la dernière et attend la suivante (wait --after).
+  const agentWaiting = $derived(!!detail?.agent.waiting && detail.agent.waiting.revision === latestN
+    && (!currentDecision || !!detail.agent.delivered[currentDecision.decision_id]));
   let composing = $state(false);
   let openHandoff = $state<string | null>(null);
 
@@ -443,11 +446,11 @@
       <Section id="sec-decision" title="Décision" icon={MessageSquare}>
         {#if canDecide && pkg && entry && currentDecision && !composing}
           <div class="mb-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
-            <Pill tone={DECISION_TONE[currentDecision.decision]}>{DECISION_LABEL[currentDecision.decision]}</Pill>
+            <Pill tone={DECISION_TONE[currentDecision.decision]}>{decisionLabel(currentDecision)}</Pill>
             <span>rev {currentDecision.revision} · {relTime(currentDecision.created_at)} · <span class="font-mono">{currentDecision.decision_id}</span></span>
           </div>
           {#key currentDecision.decision_id}
-            <HandoffPanel {project} {branch} decision={currentDecision} delivered={detail.agent.delivered[currentDecision.decision_id]} />
+            <HandoffPanel {project} {branch} decision={currentDecision} delivered={detail.agent.delivered[currentDecision.decision_id]} merge={detail.merges[currentDecision.decision_id]} />
           {/key}
           <button class="mt-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] text-muted hover:bg-surface-2 hover:text-text" onclick={() => (composing = true)}>
             <Plus size={14} strokeWidth={1.75} /> Nouvelle décision sur la rev {entry.n}
@@ -464,7 +467,7 @@
               <Hourglass size={13} strokeWidth={1.75} /> Un agent attend : ta décision lui sera transmise dès l'enregistrement.
             </p>
           {/if}
-          <DecisionComposer {project} {branch} revision={entry.n} {pkg} ondecided={decided} />
+          <DecisionComposer {project} {branch} revision={entry.n} {pkg} {agentWaiting} ondecided={decided} />
         {:else if latestN !== undefined}
           <p class="text-muted">
             Les décisions portent sur la dernière révision.
@@ -478,7 +481,7 @@
             {#each [...detail.decisions].reverse() as d (d.decision_id)}
               <li class="border-l-2 border-border pl-3.5">
                 <div class="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-                  <Pill tone={DECISION_TONE[d.decision]}>{DECISION_LABEL[d.decision]}</Pill>
+                  <Pill tone={DECISION_TONE[d.decision]}>{decisionLabel(d)}</Pill>
                   <span>rev {d.revision}</span><span class="text-faint">·</span>
                   <span title={fmtDate(d.created_at)}>{relTime(d.created_at)}</span><span class="text-faint">·</span>
                   <span>{d.reviewer}</span>
@@ -506,7 +509,7 @@
                     {openHandoff === d.decision_id ? 'Masquer le handoff' : 'Voir le handoff'}
                   </button>
                   {#if openHandoff === d.decision_id}
-                    <div class="mt-2"><HandoffPanel {project} {branch} decision={d} laterRevision={laterRevision(d.revision)} delivered={detail.agent.delivered[d.decision_id]} /></div>
+                    <div class="mt-2"><HandoffPanel {project} {branch} decision={d} laterRevision={laterRevision(d.revision)} delivered={detail.agent.delivered[d.decision_id]} merge={detail.merges[d.decision_id]} /></div>
                   {/if}
                 {/if}
               </li>

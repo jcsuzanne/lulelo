@@ -2,7 +2,7 @@
 // Retourne des erreurs actionnables (chemin JSON + message en français).
 
 import { SCHEMA_MAJOR } from './types.ts';
-import type { ReviewPackage, Decision, ValidationIssue } from './types.ts';
+import type { ReviewPackage, Decision, MergeReport, ValidationIssue } from './types.ts';
 
 type Obj = Record<string, unknown>;
 
@@ -13,6 +13,13 @@ const FILE_STATUS = ['added', 'modified', 'deleted', 'renamed'];
 const FB_RESP = ['resolved', 'open', 'declined'];
 const DECISION = ['approved', 'changes_requested', 'rejected'];
 const FB_SEV = ['required', 'suggested', 'question'];
+const MERGE_STATUS = ['merged', 'refused'];
+
+/** Nom de branche git acceptable comme cible de merge (sous-ensemble prudent de git check-ref-format). */
+export function isBranchName(v: unknown): v is string {
+  return typeof v === 'string' && /^[A-Za-z0-9._/-]{1,200}$/.test(v) && !v.includes('..') && !v.startsWith('-')
+    && !v.startsWith('/') && !v.endsWith('/') && !v.endsWith('.') && !v.endsWith('.lock') && !v.includes('//');
+}
 
 class Ctx {
   errors: ValidationIssue[] = [];
@@ -88,7 +95,8 @@ export function validatePackage(input: unknown): { ok: boolean; value?: ReviewPa
   if (project) { c.str(project, 'name', '$.project'); c.str(project, 'platform', '$.project', true, 100); c.str(project, 'root_label', '$.project', false); }
 
   const source = c.obj(o.source, '$.source');
-  if (source) { c.str(source, 'branch', '$.source', true, 200); c.str(source, 'worktree', '$.source', false); c.str(source, 'commit', '$.source', false, 64); }
+  if (source) { c.str(source, 'branch', '$.source', true, 200); c.str(source, 'worktree', '$.source', false); c.str(source, 'commit', '$.source', false, 64);
+    if (source.base !== undefined && !isBranchName(source.base)) c.err('$.source.base', 'nom de branche invalide'); }
 
   const agent = c.obj(o.agent, '$.agent');
   if (agent) { c.str(agent, 'id', '$.agent', true, 100); c.str(agent, 'name', '$.agent', true, 100); c.str(agent, 'run_id', '$.agent', false, 200); }
@@ -172,6 +180,31 @@ export function validateDecision(input: unknown): { ok: boolean; value?: Decisio
     c.str(fo, 'id', p, true, 100); c.str(fo, 'text', p, true, 5000); c.oneOf(fo, 'severity', p, FB_SEV);
     c.str(fo, 'related_check_id', p, false, 100); c.str(fo, 'related_file', p, false, 500); c.str(fo, 'related_demonstration', p, false, 500);
   });
+  if (o.merge !== undefined) {
+    const m = c.obj(o.merge, '$.merge');
+    if (m && !isBranchName(m.target)) c.err('$.merge.target', 'nom de branche invalide');
+    if (o.decision !== 'approved') c.err('$.merge', 'un merge ne peut accompagner qu\'une approbation');
+  }
   const ok = c.errors.length === 0;
   return { ok, value: ok ? (o as unknown as Decision) : undefined, errors: c.errors };
+}
+
+export function validateMergeReport(input: unknown): { ok: boolean; value?: MergeReport; errors: ValidationIssue[] } {
+  const c = new Ctx();
+  const o = c.obj(input, '$');
+  if (!o) return { ok: false, errors: c.errors };
+  if (!versionCheck(c, o)) return { ok: false, errors: c.errors };
+  const id = c.str(o, 'decision_id', '$', true, 100);
+  if (id !== undefined && !/^decision-\d{1,6}$/.test(id)) c.err('$.decision_id', 'format decision-NNN attendu');
+  const status = c.oneOf(o, 'status', '$', MERGE_STATUS);
+  if (!isBranchName(o.target)) c.err('$.target', 'nom de branche invalide');
+  const commit = c.str(o, 'commit', '$', false, 64);
+  if (commit !== undefined && !/^[0-9a-f]{4,64}$/.test(commit)) c.err('$.commit', 'identifiant de commit hexadécimal attendu');
+  const reason = c.str(o, 'reason', '$', false, 2000);
+  if (status === 'merged' && commit === undefined) c.err('$.commit', 'obligatoire quand le merge est fait');
+  if (status === 'refused' && !reason?.trim()) c.err('$.reason', 'obligatoire quand le merge est refusé');
+  c.date(o, 'reported_at', '$');
+  c.str(o, 'agent', '$', false, 100);
+  const ok = c.errors.length === 0;
+  return { ok, value: ok ? (o as unknown as MergeReport) : undefined, errors: c.errors };
 }

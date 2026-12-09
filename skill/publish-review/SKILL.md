@@ -35,6 +35,7 @@ lulelo status <projet> <branche> --json                          # next_revision
 - `review_id` = celui renvoyé par `lulelo status` (ne jamais en inventer un autre pour une revue existante).
 - `revision` = `next_revision`.
 - `source.worktree` = chemin du worktree relatif au dépôt principal (ex. `../odonata-v2-blog`) s'il y en a un.
+- `source.base` = branche de base (souvent `main`) : cible proposée par le bouton « Approuver et merger ».
 - Plateforme : `shopify` si `layout/theme.liquid` + `config/settings_schema.json` ; `wordpress-timber-tailwind` si thème Timber (`views/*.twig`) ; sinon un identifiant court explicite.
 
 Branche de base pour le diff : celle d'où part la branche (souvent `main`) ; en cas de doute, demande.

@@ -70,6 +70,11 @@
         },
         "commit": {
           "type": "string"
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._/-]{1,200}$",
+          "description": "Branche d'où part la branche de travail (ex. main) : cible proposée par « Approuver et merger »."
         }
       }
     },

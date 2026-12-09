@@ -26,6 +26,7 @@ export const REVIEW_STATUS: Record<ReviewStatus, { label: string; tone: Tone }> 
   to_review: { label: 'À examiner', tone: 'accent' },
   changes_requested: { label: 'Modifications demandées', tone: 'warn' },
   approved: { label: 'Approuvée', tone: 'ok' },
+  merged: { label: 'Mergée', tone: 'ok' },
   rejected: { label: 'Refusée', tone: 'ko' },
 };
 
