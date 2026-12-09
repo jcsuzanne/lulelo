@@ -107,6 +107,15 @@ export interface ReviewSummary {
   status: ReviewStatus;
   counts: { failed: number; not_run: number; needs_review: number };
   invalid?: string;
+  /** Un agent attend une décision sur la dernière révision (lulelo wait). */
+  agentWaiting?: boolean;
+}
+
+export interface AgentState {
+  /** Agent vivant qui attend une décision sur cette révision. */
+  waiting: { revision: number; since: string; agent?: string } | null;
+  /** decision_id → date de réception par l'agent (accusé écrit par lulelo wait). */
+  delivered: Record<string, string>;
 }
 
 export interface ReviewDetail {
@@ -116,4 +125,5 @@ export interface ReviewDetail {
   decisions: Decision[];
   decisionErrors: { file: string; message: string }[];
   status: ReviewStatus;
+  agent: AgentState;
 }

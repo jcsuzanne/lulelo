@@ -113,3 +113,5 @@ Déclencheur : l'utilisateur colle un handoff (`# Reprise lulelo — …`) ou de
    - `changes_since_previous` : `{ "summary": "…", "items": ["…"] }` ;
    - `feedback_responses` : une entrée **par** `feedback_id` du handoff : `resolved` (fait et vérifié), `open` (pas fait ou partiel, dire pourquoi), `declined` (refus argumenté). Une question (`question`) reçoit une réponse dans `note`.
 4. Refaire les contrôles et les captures concernés : une nouvelle révision a ses propres preuves.
+
+Pour enchaîner sans copier-coller : après publication, `lulelo wait <projet> <branche> --revision <n> --json` en tâche de fond renvoie la décision dès qu'elle est prise (c'est ce que fait `/lulelo`).

@@ -2,7 +2,7 @@
   import {
     GitBranch, Bot, Clock, ExternalLink, Sparkles, Image as ImageIcon, ImageOff, TriangleAlert, ListChecks,
     ChevronDown, FileText, FilePlus, FilePen, FileMinus, FileDiff, ArrowLeft, History, MessageSquare, Layers,
-    CircleCheck, CircleDashed, CircleX, Hand, MessageSquarePlus, Plus,
+    CircleCheck, CircleDashed, CircleX, Hand, MessageSquarePlus, Plus, Hourglass,
   } from '@lucide/svelte';
   import DecisionComposer from './DecisionComposer.svelte';
   import HandoffPanel from './HandoffPanel.svelte';
@@ -27,10 +27,18 @@
 
   $effect(() => {
     load();
+    // Un agent peut publier ou accuser réception à tout moment : on relit sans re-rendre si rien n'a changé.
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 4000);
+    return () => clearInterval(t);
   });
 
+  let lastRaw = '';
   function load() {
-    return api.review(project, branch).then((d) => (detail = d)).catch((e) => (error = (e as Error).message));
+    return api.review(project, branch).then((d) => {
+      const raw = JSON.stringify(d);
+      if (raw !== lastRaw) { lastRaw = raw; detail = d; }
+      error = null;
+    }).catch((e) => (error = (e as Error).message));
   }
 
   const entry = $derived(detail ? (detail.revisions.find((r) => r.n === rev) ?? detail.revisions.at(-1)) : undefined);
@@ -76,6 +84,7 @@
   const latestN = $derived(detail?.revisions.at(-1)?.n);
   const canDecide = $derived(!!pkg && entry?.n === latestN);
   const currentDecision = $derived(detail?.decisions.filter((d) => d.revision === latestN).at(-1));
+  const agentWaiting = $derived(!!detail?.agent.waiting && detail.agent.waiting.revision === latestN && !currentDecision);
   let composing = $state(false);
   let openHandoff = $state<string | null>(null);
 
@@ -204,6 +213,7 @@
         <h1 class="mt-1.5 text-[22px] leading-tight font-semibold tracking-tight">{head?.change.title ?? `${project} / ${branch}`}</h1>
         <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
           {#if status}<Pill tone={status.tone}>{status.label}</Pill>{/if}
+          {#if agentWaiting}<Pill tone="accent"><Hourglass size={11} strokeWidth={2} /> Agent en attente de ta décision</Pill>{/if}
           {#if pkg}
             <span class="inline-flex items-center gap-1"><Bot size={12} strokeWidth={1.75} /> {pkg.agent.name}{#if pkg.agent.run_id}<span class="font-mono text-faint">&nbsp;{pkg.agent.run_id}</span>{/if}</span>
             <span class="inline-flex items-center gap-1" title={fmtDate(pkg.created_at)}><Clock size={12} strokeWidth={1.75} /> {relTime(pkg.created_at)}</span>
@@ -437,7 +447,7 @@
             <span>rev {currentDecision.revision} · {relTime(currentDecision.created_at)} · <span class="font-mono">{currentDecision.decision_id}</span></span>
           </div>
           {#key currentDecision.decision_id}
-            <HandoffPanel {project} {branch} decision={currentDecision} />
+            <HandoffPanel {project} {branch} decision={currentDecision} delivered={detail.agent.delivered[currentDecision.decision_id]} />
           {/key}
           <button class="mt-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] text-muted hover:bg-surface-2 hover:text-text" onclick={() => (composing = true)}>
             <Plus size={14} strokeWidth={1.75} /> Nouvelle décision sur la rev {entry.n}
@@ -448,6 +458,11 @@
               <span>Remplace la décision précédente sur la rev {entry.n} (elle reste dans l'historique).</span>
               <button class="hover:text-text" onclick={() => (composing = false)}>Annuler</button>
             </div>
+          {/if}
+          {#if agentWaiting}
+            <p class="mb-3 flex items-center gap-1.5 text-[12.5px] text-accent">
+              <Hourglass size={13} strokeWidth={1.75} /> Un agent attend : ta décision lui sera transmise dès l'enregistrement.
+            </p>
           {/if}
           <DecisionComposer {project} {branch} revision={entry.n} {pkg} ondecided={decided} />
         {:else if latestN !== undefined}
@@ -491,7 +506,7 @@
                     {openHandoff === d.decision_id ? 'Masquer le handoff' : 'Voir le handoff'}
                   </button>
                   {#if openHandoff === d.decision_id}
-                    <div class="mt-2"><HandoffPanel {project} {branch} decision={d} laterRevision={laterRevision(d.revision)} /></div>
+                    <div class="mt-2"><HandoffPanel {project} {branch} decision={d} laterRevision={laterRevision(d.revision)} delivered={detail.agent.delivered[d.decision_id]} /></div>
                   {/if}
                 {/if}
               </li>

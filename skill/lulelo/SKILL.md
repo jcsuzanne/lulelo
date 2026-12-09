@@ -1,0 +1,93 @@
+---
+name: lulelo
+description: "Prend une tâche de dev et la mène en boucle de revue lulelo sans commande manuelle : crée la branche, fait le travail, committe, publie la revue (captures + contrôles réels), attend la décision prise dans lulelo et reprend seul jusqu'à l'approbation. À utiliser quand l'utilisateur tape /lulelo <tâche>, ou /lulelo seul pour publier/reprendre la revue de la branche courante."
+argument-hint: "<tâche à réaliser>  (vide = publier ou reprendre la branche courante)"
+---
+
+# /lulelo — tâche en boucle de revue
+
+Tâche demandée : **$ARGUMENTS**
+
+L'utilisateur ne veut taper aucune commande : tu enchaînes tout. Il intervient seulement dans lulelo (décision) ou pour répondre à une vraie question.
+
+Références :
+- Paquet, contrôles, captures, manifeste : skill `publish-review` (`~/.claude/skills/publish-review/SKILL.md`), section A. Ses **règles absolues** s'appliquent ici.
+- Outil : commande `lulelo` (sinon `node /Volumes/DEV/APPOS/lulelo/bin/lulelo.ts`).
+
+Règles propres à /lulelo :
+- Une branche par tâche, **dans le dossier courant** (pas de worktree, sauf si la tâche le demande explicitement : l'aperçu local sert le dossier courant, les captures seraient fausses ailleurs).
+- **Un commit local par révision** sur la branche de tâche. Jamais de push, merge, rebase de main, ni suppression de branche.
+- Commits : messages normaux, aucune mention de Claude ni trailer `Co-Authored-By`.
+- `git add` seulement les fichiers que tu as modifiés pour la tâche (jamais `git add -A`, jamais `.env` ni secrets).
+
+## 0. Démarrage (sans demander)
+
+```sh
+lulelo up                                    # lance le serveur s'il ne tourne pas
+git status --porcelain                       # doit être vide
+git rev-parse --abbrev-ref HEAD
+basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"   # projet
+pgrep -fl "vite|shopify theme dev" ; curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9292/   # aperçu ?
+```
+
+- `lulelo up` échoue (« Interface non construite ») → `cd /Volumes/DEV/APPOS/lulelo && pnpm build`, puis relancer.
+- Arbre de travail **non propre** → t'arrêter, montrer `git status --short`, demander quoi faire (ne rien stasher ni committer d'autorité).
+- Pas d'aperçu local → le dire en **une ligne** à l'utilisateur (« lance `pnpm dev` pour que j'aie des captures ») et continuer ; recontrôler au moment des captures.
+
+## 1. Choisir le mode
+
+- **`$ARGUMENTS` non vide** → nouvelle tâche :
+  - Sur la branche par défaut (`main`, `master`, `develop`) : `BASE=<cette branche>`, créer `git switch -c <slug>` ; slug court en kebab-case tiré de la tâche (ex. `header-mobile-espacement`), suffixe `-2` s'il existe déjà.
+  - Sur une autre branche : demander en une question « continuer sur `<branche>` ou partir de main ? » (seule question autorisée ici).
+- **`$ARGUMENTS` vide** → branche courante : `lulelo status <projet> <branche> --json`.
+  - Décision en attente de traitement (`latest_decision` sur `latest_revision`, `changes_requested`) → étape 5 (reprise).
+  - Pas de revue, travail présent (commits vs main ou modifs) → étapes 3–4 (publier).
+  - Revue publiée sans décision → étape 4b (attendre).
+  - Sinon → demander la tâche.
+
+Note `BASE` et le commit de départ (`git rev-parse --short HEAD`) : ils servent aux diffs.
+
+## 2. Faire la tâche
+
+Travaille comme d'habitude (CLAUDE.md du projet, conventions, vérifications visuelles). Si un choix bloquant n'est pas tranchable, pose la question **avant** de publier ; sinon fais le choix raisonnable et inscris-le en `uncertainties`.
+
+## 3. Committer la révision
+
+```sh
+git add <fichiers de la tâche>
+git commit -m "<titre court de la tâche> (rev <n>)"
+```
+
+Rien à committer (tâche sans changement) → ne pas publier, expliquer.
+
+## 4. Publier
+
+Suivre `publish-review` A (status → paquet en `$TMPDIR/lulelo-pkg/…` → contrôles réels → captures Orca → diffs `git diff $BASE...HEAD` → manifest → `lulelo publish --json`).
+- `source.commit` = commit de la révision.
+- Révision > 1 : `changes_since_previous` (diff du commit de la rev précédente à HEAD) + `feedback_responses` (une par `fb-…`).
+
+Après succès, **rev 1 seulement** : ouvrir la revue dans Orca (`orca tab create --url "http://127.0.0.1:4747/#/r/<projet>/<branche>" --json`) ; les révisions suivantes s'affichent d'elles-mêmes dans l'onglet ouvert.
+
+### 4b. Attendre la décision (automatique)
+
+Lancer en **tâche de fond** (Bash `run_in_background: true`) :
+
+```sh
+lulelo wait <projet> <branche> --revision <n> --agent "Claude Code" --json
+```
+
+Puis rendre la main avec un message court :
+> Rev <n> publiée dans lulelo (lien). Prouvé : … / Non vérifié : … — Décide dans lulelo, je reprends automatiquement.
+
+Ne jamais dire que la revue est approuvée. Ne pas sonder l'attente : la fin de la tâche de fond te réveille.
+Si l'utilisateur écrit dans le chat avant de décider, réponds-lui ; l'attente continue.
+
+## 5. Reprendre quand la décision arrive
+
+Lire la sortie JSON de `lulelo wait` (`decision`, `feedback_ids`, `handoff_markdown`, `next_revision`) :
+
+- `changes_requested` → appliquer chaque `fb-…` du handoff (et les demandes encore ouvertes), puis étapes 3 → 4 → 4b avec `revision = next_revision`. Une demande que tu refuses ou ne peux pas faire : `declined` / `open` argumenté, pas de silence.
+- `approved` → fin de boucle. Résumer, puis proposer (sans l'exécuter) : `git switch <BASE> && git merge --ff-only <branche>`. Rien n'est poussé.
+- `rejected` → arrêter, ne rien annuler, résumer le commentaire, demander la suite.
+
+Codes de sortie de `lulelo wait` : 2 délai dépassé · 3 révision plus récente publiée · 4 session parente terminée → le signaler et relancer l'attente sur la bonne révision si pertinent (jamais en boucle aveugle).

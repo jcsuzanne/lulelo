@@ -1,10 +1,11 @@
 <script lang="ts">
   import { Copy, Check, Download, FileJson, FileText, CircleDot, CircleCheck, ChevronDown } from '@lucide/svelte';
   import { api } from '../lib/api.ts';
+  import { relTime, fmtDate } from '../lib/format.ts';
   import type { Decision } from '../../shared/types.ts';
 
-  let { project, branch, decision, laterRevision }: {
-    project: string; branch: string; decision: Decision; laterRevision?: number;
+  let { project, branch, decision, laterRevision, delivered }: {
+    project: string; branch: string; decision: Decision; laterRevision?: number; delivered?: string;
   } = $props();
 
   let data = $state<{ markdown: string; generated: boolean; path: string | null; decisionPath: string } | null>(null);
@@ -33,6 +34,11 @@
       <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ok">
         <CircleCheck size={14} strokeWidth={2} /> Repris : l'agent a publié la rev {laterRevision}
       </span>
+    {:else if delivered}
+      <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ok" title={fmtDate(delivered)}>
+        <CircleCheck size={14} strokeWidth={2} /> Reçu par l'agent · {relTime(delivered)}
+      </span>
+      <span class="text-[12px] text-muted">{needsAgent ? (decision.decision === 'rejected' ? "Il s'arrête et attend tes instructions." : 'Il prépare la révision suivante.') : "Rien n'a été mergé ni déployé."}</span>
     {:else if needsAgent}
       <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-warn">
         <CircleDot size={14} strokeWidth={2} /> Exporté · prêt à transmettre

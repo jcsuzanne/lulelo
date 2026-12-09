@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // lulelo — espace de revue local.
 //   lulelo [--root <dossier>] [--port 4747] [--dev]      lance l'interface
+//   lulelo up [--port]                                    lance le serveur en arrière-plan s'il ne tourne pas
 //   lulelo publish <dossier-paquet> [--root] [--json]     publie un paquet (usage agent)
+//   lulelo status <projet> <branche> [--json]             état d'une revue
+//   lulelo wait <projet> <branche> [--revision n] [--json]  attend la décision (usage agent)
 // Racine par défaut : ~/.ai-review (ou LULELO_ROOT).
 
 import os from 'node:os';
@@ -17,6 +20,9 @@ const { values, positionals } = parseArgs({
     demo: { type: 'boolean', default: false },
     reviewer: { type: 'string' },
     json: { type: 'boolean', default: false },
+    revision: { type: 'string' },
+    timeout: { type: 'string', default: '480' },
+    agent: { type: 'string' },
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
@@ -26,6 +32,10 @@ const HELP = `lulelo — espace local de revue
   lulelo [--root <dossier>] [--port <n>] [--dev]
       Lance l'interface sur http://127.0.0.1:<port>
 
+  lulelo up [--port <n>]
+      Démarre le serveur en arrière-plan s'il ne répond pas déjà, puis affiche l'adresse.
+      Journal : <racine>/.lulelo.log
+
   lulelo publish <dossier> [--root <dossier>] [--json]
       Valide et publie un paquet (manifest.json + artefacts référencés).
       Code de sortie 0 si publié, 1 sinon. Ne remplace jamais une révision.
@@ -34,12 +44,18 @@ const HELP = `lulelo — espace local de revue
       État d'une revue : prochaine révision, review_id, dernière décision et son handoff.
       Projet et branche sont normalisés comme à la publication (feature/x → feature--x).
 
+  lulelo wait <projet> <branche> [--revision <n>] [--timeout <min>] [--agent <nom>] [--json]
+      Attend une décision sur la révision (défaut : la dernière), puis affiche le handoff.
+      lulelo indique « agent en attente », puis « reçu par l'agent » (accusé écrit ici).
+      Sortie : 0 décision reçue · 2 délai dépassé (défaut 480 min) · 3 révision plus récente publiée
+               · 4 session parente terminée · 1 erreur.
+
   --root   dossier des revues (défaut : $LULELO_ROOT ou ~/.ai-review)
   --port   port local (défaut : 4747)
   --dev    mode développement (Vite + HMR)
   --demo   racine temporaire (${'$'}TMPDIR/lulelo-demo) pré-remplie avec la démo
   --reviewer  nom inscrit dans les décisions (défaut : $LULELO_REVIEWER ou local-user)
-  --json   sortie JSON (publish)`;
+  --json   sortie JSON (publish, status, wait)`;
 
 if (values.help) { console.log(HELP); process.exit(0); }
 
@@ -94,6 +110,7 @@ if (cmd === 'status') {
     latest_revision_valid: latest ? !!latest.package : null,
     next_revision: (latest?.n ?? 0) + 1,
     status: d?.status ?? null,
+    agent_waiting: d?.agent.waiting ?? null,
     latest_decision: last ? {
       decision_id: last.decision_id, decision: last.decision, revision: last.revision, created_at: last.created_at,
       file: path.join(dir!, 'decisions', `${last.decision_id}.json`),
@@ -109,6 +126,93 @@ if (cmd === 'status') {
     if (out.latest_decision) console.log(`Dernière décision : ${last!.decision} sur rev ${last!.revision} (${last!.decision_id})\n  handoff : ${out.latest_decision.handoff}`);
   }
   process.exit(0);
+}
+
+if (cmd === 'up') {
+  const port = Number(values.port);
+  const url = `http://127.0.0.1:${port}`;
+  const alive = async () => {
+    try {
+      const r = await fetch(`${url}/api/info`, { signal: AbortSignal.timeout(800) });
+      return r.ok ? (await r.json()) as { root: string } : null;
+    } catch { return null; }
+  };
+  let info = await alive();
+  if (info) {
+    console.log(`lulelo tourne déjà · ${url}${path.resolve(info.root) !== root ? `\n  ! racine du serveur : ${info.root}` : ''}`);
+    process.exit(0);
+  }
+  const { spawn } = await import('node:child_process');
+  const { openSync, mkdirSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  mkdirSync(root, { recursive: true });
+  const log = path.join(root, '.lulelo.log');
+  const fd = openSync(log, 'a');
+  const args = [fileURLToPath(import.meta.url), '--port', String(port), '--root', root];
+  if (values.reviewer) args.push('--reviewer', values.reviewer);
+  const child = spawn(process.execPath, args, { detached: true, stdio: ['ignore', fd, fd] });
+  child.unref();
+  for (let i = 0; i < 40 && !info; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    info = await alive();
+  }
+  if (!info) { console.error(`✗ lulelo n'a pas démarré. Voir ${log}`); process.exit(1); }
+  console.log(`lulelo démarré · ${url}\n  revues : ${root}\n  journal : ${log}`);
+  process.exit(0);
+}
+
+if (cmd === 'wait') {
+  const [, projectArg, branchArg] = positionals;
+  if (!projectArg || !branchArg) { console.error('Usage : lulelo wait <projet> <branche> [--revision n]'); process.exit(1); }
+  const { Store } = await import('../server/store.ts');
+  const { slugify } = await import('../shared/package.ts');
+  const { readHandoff, buildHandoff } = await import('../server/decide.ts');
+  const { markWaiting, clearWaiting, markDelivered } = await import('../server/agent.ts');
+  const project = slugify(projectArg), branch = slugify(branchArg);
+  const store = new Store(root);
+  const dir = project && branch ? store.reviewDir(project, branch) : null;
+  const first = project && branch ? await store.getReview(project, branch) : null;
+  const fail = (code: number, reason: string, message: string): never => {
+    if (values.json) console.log(JSON.stringify({ ok: false, reason, message }));
+    else console.error(`✗ ${message}`);
+    process.exit(code);
+  };
+  if (!dir || !first || !first.revisions.length) fail(1, 'not_found', `Aucune revue publiée pour ${project}/${branch}.`);
+  const latestN = first!.revisions.at(-1)!.n;
+  const rev = values.revision ? Number(values.revision) : latestN;
+  if (!Number.isInteger(rev) || !first!.revisions.some((r) => r.n === rev)) fail(1, 'bad_revision', `Révision ${values.revision} introuvable.`);
+  const timeoutMs = Math.max(0, Number(values.timeout) || 0) * 60_000;
+  const started = Date.now();
+  const initialPpid = process.ppid;
+
+  await markWaiting(dir!, rev, values.agent?.slice(0, 100));
+  const stop = async (code: number) => { await clearWaiting(dir!); process.exit(code); };
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => { void stop(130); });
+  if (!values.json) console.error(`En attente d'une décision sur ${project}/${branch} rev ${rev}…`);
+
+  for (;;) {
+    const d = await store.getReview(project!, branch!);
+    const dec = d?.decisions.filter((x) => x.revision === rev).at(-1);
+    if (d && dec) {
+      await markDelivered(dir!, dec.decision_id);
+      await clearWaiting(dir!);
+      const md = (await readHandoff(store, project!, branch!, dec.decision_id)) ?? buildHandoff(d, dec, {
+        decisionFile: path.join(dir!, 'decisions', `${dec.decision_id}.json`), revisionDir: path.join(dir!, 'revisions', String(rev)), root: store.root,
+      });
+      const out = {
+        ok: true, decision_id: dec.decision_id, decision: dec.decision, revision: rev, next_revision: d.revisions.at(-1)!.n + 1,
+        file: path.join(dir!, 'decisions', `${dec.decision_id}.json`), handoff: path.join(dir!, 'handoff', `${dec.decision_id}.md`),
+        feedback_ids: dec.feedback.map((f) => f.id), handoff_markdown: md,
+      };
+      if (values.json) console.log(JSON.stringify(out, null, 2));
+      else console.log(`Décision : ${dec.decision} sur rev ${rev} (${dec.decision_id})\n\n${md}`);
+      process.exit(0);
+    }
+    if (d && d.revisions.at(-1)!.n > rev) { await clearWaiting(dir!); fail(3, 'newer_revision', `La révision ${d.revisions.at(-1)!.n} a été publiée entre-temps : attendre sur celle-ci.`); }
+    if (process.ppid !== initialPpid || process.ppid === 1) { await clearWaiting(dir!); fail(4, 'orphaned', 'Session parente terminée : attente abandonnée.'); }
+    if (timeoutMs && Date.now() - started > timeoutMs) { await clearWaiting(dir!); fail(2, 'timeout', `Aucune décision après ${values.timeout} min.`); }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
 }
 
 if (cmd) { console.error(`Commande inconnue : ${cmd}\n\n${HELP}`); process.exit(1); }

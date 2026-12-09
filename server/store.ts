@@ -11,6 +11,7 @@ import type {
 } from '../shared/types.ts';
 
 import { SEGMENT_RE, MAX_ARTIFACT } from '../shared/package.ts';
+import { readAgentState } from './agent.ts';
 export { SEGMENT_RE, MAX_ARTIFACT };
 const MAX_MANIFEST = 2 * 1024 * 1024;
 
@@ -72,7 +73,8 @@ export class Store {
     }
 
     const { decisions, decisionErrors } = await this.readDecisions(dir);
-    return { project, branch, revisions, decisions, decisionErrors, status: deriveStatus(revisions, decisions) };
+    const agent = await readAgentState(dir);
+    return { project, branch, revisions, decisions, decisionErrors, status: deriveStatus(revisions, decisions), agent };
   }
 
   private async readRevision(dir: string, n: number): Promise<RevisionEntry> {
@@ -184,5 +186,6 @@ function summarize(d: ReviewDetail): ReviewSummary {
       needs_review: checks.filter((c) => c.status === 'needs_review').length,
     },
     invalid: pkg ? undefined : (latest.errors?.[0]?.message ?? 'paquet invalide'),
+    agentWaiting: d.agent.waiting?.revision === latest.n && d.status === 'to_review' ? true : undefined,
   };
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { GitBranch, TriangleAlert, Inbox } from '@lucide/svelte';
+  import { GitBranch, TriangleAlert, Inbox, Hourglass } from '@lucide/svelte';
   import Pill from './Pill.svelte';
   import { route, href } from '../lib/router.svelte.ts';
   import { relTime } from '../lib/format.ts';
@@ -44,6 +44,7 @@
             >
               <div class="flex items-start gap-2">
                 <span class="min-w-0 flex-1 truncate font-medium">{r.title}</span>
+                {#if r.agentWaiting}<span class="mt-0.5 shrink-0 text-accent" title="Un agent attend ta décision"><Hourglass size={12} strokeWidth={2} /></span>{/if}
                 <span class="shrink-0 text-[11px] text-faint tabular-nums">rev {r.latestRevision}</span>
               </div>
               <div class="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted">

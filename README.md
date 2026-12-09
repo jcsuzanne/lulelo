@@ -4,7 +4,7 @@ Espace local de revue pour le travail d'agents de code. L'agent publie un **paqu
 
 Tout est local : pas de compte, pas de service distant, pas de télémétrie. Le serveur écoute uniquement sur `127.0.0.1`.
 
-> État : **MVP (phases 1–4)** — revue, import/publication, décisions, handoff, skill Claude Code `/publish-review`. Premier test réel : voir [`docs/TUTO.md`](docs/TUTO.md).
+> État : **MVP (phases 1–4) + boucle automatique** — revue, import/publication, décisions, handoff, skills Claude Code `/lulelo` et `/publish-review`. Prise en main : [`docs/TUTO.md`](docs/TUTO.md).
 
 ## Installation
 
@@ -14,10 +14,22 @@ Prérequis : Node ≥ 24 (TypeScript exécuté nativement), pnpm.
 pnpm install
 pnpm build                                                  # interface
 ln -s "$PWD/bin/lulelo.ts" ~/.local/bin/lulelo              # commande `lulelo` (dossier déjà dans le PATH)
-pnpm skill:install                                          # skill Claude Code /publish-review (~/.claude/skills)
+pnpm skill:install                                          # skills Claude Code /lulelo et /publish-review (~/.claude/skills)
 ```
 
-Ensuite : `lulelo` puis http://127.0.0.1:4747. Prise en main pas à pas : [`docs/TUTO.md`](docs/TUTO.md).
+Ensuite, dans Claude Code : `/lulelo <tâche>`. Ou à la main : `lulelo up` puis http://127.0.0.1:4747. Prise en main pas à pas : [`docs/TUTO.md`](docs/TUTO.md).
+
+## Usage courant : `/lulelo <tâche>`
+
+Dans une session Claude Code ouverte sur le projet (arbre propre, `pnpm dev` lancé pour les captures) :
+
+```
+/lulelo réduire l'espacement du header sur mobile
+```
+
+L'agent enchaîne seul : `lulelo up` (serveur en arrière-plan) → branche de tâche → travail → commit local `(rev 1)` → contrôles réels + captures Orca → publication → onglet lulelo ouvert dans Orca → **attente de ta décision** (`lulelo wait` en tâche de fond). Tu décides dans lulelo ; l'agent est réveillé, applique les demandes, committe `(rev 2)`, republie et attend de nouveau. À l'approbation, il propose le merge sans l'exécuter. Rien n'est jamais poussé.
+
+`/lulelo` sans argument : publie ou reprend la revue de la branche courante.
 
 ## Démarrer
 
@@ -39,6 +51,8 @@ Dans l'interface : **Importer** (dossier de paquet ou `manifest.json` seul) et *
 lulelo status <projet> <branche> --json   # prochaine révision, review_id, dernière décision + handoff
 lulelo publish <dossier>                  # dossier contenant manifest.json + artifacts/
 lulelo publish <dossier> --json           # résultat structuré, code de sortie 0/1
+lulelo wait <projet> <branche> --json     # bloque jusqu'à la décision sur la dernière révision, renvoie le handoff
+lulelo up                                 # serveur en arrière-plan s'il ne tourne pas (journal : <racine>/.lulelo.log)
 ```
 
 Avec Claude Code, la skill `/publish-review` (`skill/publish-review/SKILL.md`) fait tout le parcours : contrôles réellement lancés, captures Orca, paquet hors du dépôt, publication, puis reprise depuis un handoff. Tout autre agent peut produire le même paquet : le contrat JSON est l'interface.
@@ -53,6 +67,8 @@ Le paquet est validé, placé dans `<racine>/<projet>/<branche>/revisions/<n>/` 
   revisions/<n>/artifacts/        captures, sorties de commandes, diffs
   decisions/<decision-id>.json    décisions du reviewer
   handoff/<decision-id>.md        prompt de reprise pour l'agent
+  agent/waiting.json              agent en attente (pid vérifié vivant, sinon ignoré)
+  agent/delivered/<decision-id>.json  accusé de réception écrit par `lulelo wait`
 ```
 
 `<projet>` et `<branche>` : lettres, chiffres, `.`, `_`, `-` (une branche `feature/x` devient `feature--x`). Une nouvelle révision ne remplace jamais la précédente.
@@ -62,7 +78,9 @@ Le paquet est validé, placé dans `<racine>/<projet>/<branche>/revisions/<n>/` 
 1. L'agent publie la révision *n* (`lulelo publish`).
 2. Dans lulelo : demandes liées à une preuve, une capture ou un fichier (icône 💬+ sur chaque élément), puis **Approuver**, **Demander des modifications** (au moins une demande) ou **Refuser** (raison obligatoire). Le brouillon survit au rechargement.
 3. lulelo écrit `decisions/decision-NNN.json` (demandes `fb-NNN`, numérotées sur toute la revue) et `handoff/decision-NNN.md`.
-4. **Copier le prompt de reprise** et le coller à l'agent. lulelo ne transmet rien lui-même : l'état reste « prêt à transmettre » jusqu'à ce qu'une révision suivante apparaisse (« Repris »).
+4. Transmission :
+   - **Agent en attente** (`lulelo wait`, badge « Agent en attente de ta décision ») : il reçoit la décision dès l'enregistrement et écrit un accusé → « Reçu par l'agent ».
+   - Sinon : **Copier le prompt de reprise** et le coller à l'agent. L'état reste « prêt à transmettre » jusqu'à un accusé ou une révision suivante (« Repris »). lulelo n'affiche jamais « reçu » par supposition.
 5. L'agent publie la révision *n+1* avec `changes_since_previous` et `feedback_responses` ; lulelo affiche ce qui est résolu, ouvert ou décliné.
 
 Une décision ne porte que sur la dernière révision valide. Elle est consultative : aucun merge, commit ni déploiement.
