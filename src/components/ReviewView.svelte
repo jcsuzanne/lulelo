@@ -6,6 +6,7 @@
   } from '@lucide/svelte';
   import DecisionPanel from './DecisionPanel.svelte';
   import PointActions from './PointActions.svelte';
+  import MergeLater from './MergeLater.svelte';
   import DraftItemEditor from './DraftItemEditor.svelte';
   import { reviewPoints } from '../../shared/points.ts';
   import HandoffPanel from './HandoffPanel.svelte';
@@ -97,6 +98,10 @@
   const deciding = $derived(canDecide && (!currentDecision || composing));
   const points = $derived(pkg && detail ? reviewPoints(pkg, detail.decisions) : []);
   const fbPoints = $derived(points.filter((p) => p.kind === 'feedback'));
+  // Approuvée sans merge (ou merge refusé) : le merge peut être demandé après coup.
+  const agentListening = $derived(detail?.agent.waiting?.revision === latestN);
+  const mergeLater = $derived(canDecide && !composing && currentDecision?.decision === 'approved'
+    && (!currentDecision.merge || detail?.merges[currentDecision.decision_id]?.status === 'refused'));
   const pointOf = (ref: string) => points.find((p) => p.ref === ref);
   // Panneau de décision : colonne de droite en grand écran, bas de page sinon.
   const mq = matchMedia('(min-width: 1280px)');
@@ -490,6 +495,9 @@
           {#key currentDecision.decision_id}
             <HandoffPanel {project} {branch} decision={currentDecision} delivered={detail.agent.delivered[currentDecision.decision_id]} merge={detail.merges[currentDecision.decision_id]} />
           {/key}
+          {#if mergeLater && !wide && pkg}
+            <div class="mt-3"><MergeLater {project} {branch} {pkg} previous={currentDecision} retry={!!currentDecision.merge} {agentListening} ondecided={decided} /></div>
+          {/if}
           <button class="mt-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] text-muted hover:bg-surface-2 hover:text-text" onclick={() => (composing = true)}>
             <Plus size={14} strokeWidth={1.75} /> Nouvelle décision sur la rev {entry.n}
           </button>
@@ -583,6 +591,9 @@
         <section class="rounded-xl border border-border bg-surface p-3.5 text-[12.5px]" aria-label="Décision">
           <Pill tone={DECISION_TONE[currentDecision.decision]}>{decisionLabel(currentDecision)}</Pill>
           <p class="mt-1.5 text-muted">rev {currentDecision.revision} · {relTime(currentDecision.created_at)}</p>
+          {#if mergeLater && pkg}
+            <div class="mt-3"><MergeLater {project} {branch} {pkg} previous={currentDecision} retry={!!currentDecision.merge} {agentListening} ondecided={decided} /></div>
+          {/if}
           <div class="mt-2.5 flex flex-col items-start gap-1">
             <button class="text-accent hover:underline" onclick={() => jump('sec-decision')}>Voir la reprise ↓</button>
             <button class="text-muted hover:text-text" onclick={() => (composing = true)}>Nouvelle décision…</button>

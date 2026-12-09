@@ -41,6 +41,7 @@ pgrep -fl "vite|shopify theme dev" ; curl -s -o /dev/null -w "%{http_code}" http
   - Sur une autre branche : demander en une question « continuer sur `<branche>` ou partir de main ? » (seule question autorisée ici).
 - **`$ARGUMENTS` vide** → branche courante : `lulelo status <projet> <branche> --json`.
   - Décision en attente de traitement (`latest_decision` sur `latest_revision`, `changes_requested`) → étape 5 (reprise).
+  - `latest_decision` `approved` avec `merge` et sans `merge_report` (merge demandé dans lulelo, y compris après coup) → étape 5b, avec la branche et le commit approuvé indiqués dans le handoff (`latest_decision.handoff`).
   - Pas de revue, travail présent (commits vs main ou modifs) → étapes 3–4 (publier).
   - Revue publiée sans décision → étape 4b (attendre).
   - Sinon → demander la tâche.
