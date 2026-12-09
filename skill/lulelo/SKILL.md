@@ -88,7 +88,7 @@ Lire la sortie JSON de `lulelo wait` (`decision`, `decision_id`, `feedback_ids`,
 
 - `changes_requested` → appliquer chaque `fb-…` du handoff (et les demandes encore ouvertes), puis étapes 3 → 4 → 4b avec `revision = next_revision`. Une demande que tu refuses ou ne peux pas faire : `declined` / `open` argumenté, pas de silence.
 - `approved` **sans** `merge` → résumer, proposer (sans l'exécuter) `git switch <BASE> && git merge --ff-only <branche>`, puis relancer l'attente en tâche de fond pour un éventuel « Approuver et merger » sur la même révision : `lulelo wait <projet> <branche> --revision <n> --after <decision_id> --agent "Claude Code" --json`.
-- `approved` **avec** `merge: { target, branch, commit }` → l'utilisateur t'autorise ce merge-là, et rien d'autre (5b).
+- `approved` **avec** `merge: { target, branch, commit, delete_branch }` → l'utilisateur t'autorise ce merge-là (et la suppression de la branche locale si `delete_branch`), rien d'autre (5b).
 - `rejected` → arrêter, ne rien annuler, résumer le commentaire, demander la suite.
 
 ### 5b. Merge demandé dans lulelo
@@ -105,13 +105,18 @@ Merge :
 - branche courante = `target` → `git merge --ff-only <branch>` ;
 - sinon → `git fetch . <branch>:<target>` (avance `target` sans changer de branche : un serveur de dev en cours sert toujours les mêmes fichiers). Si `target` est extraite dans un autre worktree, y lancer `git merge --ff-only <branch>`.
 
+Si `delete_branch` et **seulement si le merge a réussi** : supprimer la branche locale.
+- Branche courante = `branch` → `git switch <target>` d'abord (même commit après l'avance rapide : aucun fichier ne change).
+- `git branch -d <branch>` — jamais `-D` : git refuse si elle n'est pas intégrée. Branche distante non touchée.
+- Extraite dans un autre worktree, ou refus de git → la garder et donner la raison dans le compte rendu.
+
 Puis toujours un compte rendu, affiché dans lulelo :
 
 ```sh
-lulelo merge-report <projet> <branche> --decision <decision_id> --status merged --commit "$(git rev-parse --short <target>)" --agent "Claude Code" --json
+lulelo merge-report <projet> <branche> --decision <decision_id> --status merged --commit "$(git rev-parse --short <target>)" [--branch-deleted | --branch-kept "<raison>"] --agent "Claude Code" --json
 lulelo merge-report <projet> <branche> --decision <decision_id> --status refused --reason "<garde-fou non respecté, en clair>" --agent "Claude Code" --json
 ```
 
-Ensuite : résumer (cible, commit, rien de poussé). La branche de tâche n'est pas supprimée ; proposer `git push` et le déploiement sans les lancer. Refus → dire lequel des garde-fous a échoué et comment le lever.
+Ensuite : résumer (cible, commit, branche supprimée ou non, rien de poussé). Proposer `git push` et le déploiement sans les lancer. Refus → dire lequel des garde-fous a échoué et comment le lever.
 
 Codes de sortie de `lulelo wait` : 2 délai dépassé · 3 révision plus récente publiée · 4 session parente terminée → le signaler et relancer l'attente sur la bonne révision si pertinent (jamais en boucle aveugle).

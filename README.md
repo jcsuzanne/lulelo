@@ -83,7 +83,7 @@ Le paquet est validé, placé dans `<racine>/<projet>/<branche>/revisions/<n>/` 
    - Sinon : **Copier le prompt de reprise** et le coller à l'agent. L'état reste « prêt à transmettre » jusqu'à un accusé ou une révision suivante (« Repris »). lulelo n'affiche jamais « reçu » par supposition.
 5. L'agent publie la révision *n+1* avec `changes_since_previous` et `feedback_responses` ; lulelo affiche ce qui est résolu, ouvert ou décliné.
 
-Une décision ne porte que sur la dernière révision valide. lulelo ne touche jamais au dépôt : « Approuver et merger » est une demande faite à l'agent, qui vérifie les garde-fous (commit approuvé = tête de branche, arbre propre, avance rapide possible), fait l'avance rapide locale et rapporte le résultat (`lulelo merge-report`) : la revue passe en **Mergée** ou affiche la raison du refus. Jamais de push ni de déploiement.
+Une décision ne porte que sur la dernière révision valide. lulelo ne touche jamais au dépôt : « Approuver et merger » est une demande faite à l'agent, qui vérifie les garde-fous (commit approuvé = tête de branche, arbre propre, avance rapide possible), fait l'avance rapide locale, supprime la branche locale si la case est cochée (par défaut, `git branch -d`, seulement après un merge réussi) et rapporte le résultat (`lulelo merge-report`) : la revue passe en **Mergée** ou affiche la raison du refus. Jamais de push ni de déploiement.
 
 ## Contrat
 

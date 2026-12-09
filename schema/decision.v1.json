@@ -93,6 +93,10 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9._/-]{1,200}$",
           "description": "Branche cible (ex. main)."
+        },
+        "delete_branch": {
+          "type": "boolean",
+          "description": "Après un merge réussi, supprimer la branche locale revue (git branch -d, jamais -D ; branche distante non touchée)."
         }
       }
     }

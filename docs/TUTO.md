@@ -57,7 +57,7 @@ Le bloc Reprise passe à **Reçu par l'agent** en quelques secondes. Pas de copi
 
 - **Modifications demandées** → l'agent applique chaque `fb-…`, commit `(rev 2)`, republie, attend de nouveau. L'onglet lulelo se met à jour tout seul (rev 2, bandeau « Depuis rev 1 » avec la réponse à chaque demande).
 - **Approuvé** → l'agent résume et **propose** `git switch main && git merge --ff-only <branche>`. Il reste à l'écoute : tu peux encore cliquer **Approuver et merger** sur la même révision.
-- **Approuvé et merger** → l'agent vérifie que la branche n'a pas bougé depuis la revue, que l'arbre est propre et que `main` peut avancer sans commit de merge, puis avance `main` localement. Le panneau de décision affiche « Mergé dans main · <commit> » (statut **Mergée** dans la liste) ou la raison du refus. Rien n'est poussé ni déployé.
+- **Approuvé et merger** → l'agent vérifie que la branche n'a pas bougé depuis la revue, que l'arbre est propre et que `main` peut avancer sans commit de merge, puis avance `main` localement et, si « puis supprimer <branche> » est coché (par défaut), supprime la branche locale avec `git branch -d`. Le panneau de décision affiche « Mergé dans main · <commit> » et le sort de la branche (statut **Mergée** dans la liste) ou la raison du refus. Rien n'est poussé ni déployé.
 - **Refusé** → il s'arrête et te demande la suite.
 
 Tu peux lui parler dans le chat pendant l'attente : il répond, l'attente continue.

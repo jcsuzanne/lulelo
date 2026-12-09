@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Copy, Check, Download, FileJson, FileText, CircleDot, CircleCheck, ChevronDown, GitMerge, CircleX, Hourglass } from '@lucide/svelte';
+  import { Copy, Check, Download, FileJson, FileText, CircleDot, CircleCheck, ChevronDown, GitMerge, CircleX, Hourglass, Trash2, GitBranch } from '@lucide/svelte';
   import { api } from '../lib/api.ts';
   import { relTime, fmtDate } from '../lib/format.ts';
   import type { Decision, MergeReport } from '../../shared/types.ts';
@@ -36,6 +36,13 @@
           <GitMerge size={14} strokeWidth={2} /> Mergé dans <span class="font-mono">{merge.target}</span> · <span class="font-mono">{merge.commit}</span>
         </span>
         <span class="text-[12px] text-muted">Avance rapide locale par {merge.agent ?? "l'agent"} · {relTime(merge.reported_at)}. Rien n'a été poussé ni déployé.</span>
+        {#if merge.branch_deleted}
+          <span class="inline-flex w-full items-center gap-1.5 text-[12px] text-muted"><Trash2 size={13} strokeWidth={1.75} /> Branche locale supprimée (la branche distante n'est pas touchée).</span>
+        {:else if merge.branch_kept_reason}
+          <span class="inline-flex w-full items-center gap-1.5 text-[12px] text-warn"><GitBranch size={13} strokeWidth={1.75} /> Branche gardée : {merge.branch_kept_reason}</span>
+        {:else if decision.merge.delete_branch}
+          <span class="inline-flex w-full items-center gap-1.5 text-[12px] text-faint"><GitBranch size={13} strokeWidth={1.75} /> Suppression de la branche demandée, non rapportée.</span>
+        {/if}
       {:else if merge?.status === 'refused'}
         <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ko" title={fmtDate(merge.reported_at)}>
           <CircleX size={14} strokeWidth={2} /> Merge refusé par l'agent
@@ -43,7 +50,7 @@
         <span class="text-[12px] text-muted">{merge.reason}</span>
       {:else}
         <span class="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent">
-          <Hourglass size={14} strokeWidth={2} /> Merge demandé dans <span class="font-mono">{decision.merge.target}</span>
+          <Hourglass size={14} strokeWidth={2} /> Merge demandé dans <span class="font-mono">{decision.merge.target}</span>{decision.merge.delete_branch ? ', puis suppression de la branche' : ''}
         </span>
         <span class="text-[12px] text-muted">{delivered ? "L'agent vérifie les garde-fous et fait l'avance rapide." : "En attente d'un agent : aucun n'a encore reçu la demande."}</span>
       {/if}

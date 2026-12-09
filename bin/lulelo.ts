@@ -30,6 +30,8 @@ const { values, positionals } = parseArgs({
     target: { type: 'string' },
     commit: { type: 'string' },
     reason: { type: 'string' },
+    'branch-deleted': { type: 'boolean', default: false },
+    'branch-kept': { type: 'string' },
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
@@ -55,15 +57,17 @@ const HELP = `lulelo — espace local de revue
       Attend une décision sur la révision (défaut : la dernière), puis affiche le handoff.
       --after ignore les décisions déjà traitées (jusqu'à celle-ci incluse) : pour attendre une
       nouvelle décision sur une révision déjà décidée (ex. « Approuver et merger » après « Approuver »).
-      Sortie JSON : merge = { target, branch, commit } si le reviewer demande un merge.
+      Sortie JSON : merge = { target, branch, commit, delete_branch } si le reviewer demande un merge.
       lulelo indique « agent en attente », puis « reçu par l'agent » (accusé écrit ici).
       Sortie : 0 décision reçue · 2 délai dépassé (défaut 480 min) · 3 révision plus récente publiée
                · 4 session parente terminée · 1 erreur.
 
   lulelo merge-report <projet> <branche> --decision <id> --status merged|refused
-                      [--commit <sha>] [--reason <texte>] [--target <branche>] [--agent <nom>] [--json]
+                      [--commit <sha>] [--reason <texte>] [--branch-deleted | --branch-kept <raison>]
+                      [--target <branche>] [--agent <nom>] [--json]
       Compte rendu d'un merge demandé dans lulelo, fait par l'agent (lulelo ne touche jamais à git).
       merged exige --commit (commit de la cible après merge) ; refused exige --reason.
+      Si la décision demande de supprimer la branche : --branch-deleted, ou --branch-kept "<pourquoi>".
 
   --root   dossier des revues (défaut : $LULELO_ROOT ou ~/.ai-review)
   --port   port local (défaut : 4747)
@@ -225,7 +229,7 @@ if (cmd === 'wait') {
         feedback_ids: dec.feedback.map((f) => f.id),
         merge: dec.merge ? (() => {
           const pkg = d.revisions.find((r) => r.n === rev)?.package;
-          return { target: dec.merge.target, branch: pkg?.source.branch ?? null, commit: pkg?.source.commit ?? null };
+          return { target: dec.merge.target, branch: pkg?.source.branch ?? null, commit: pkg?.source.commit ?? null, delete_branch: !!dec.merge.delete_branch };
         })() : null,
         handoff_markdown: md,
       };
@@ -252,6 +256,7 @@ if (cmd === 'merge-report') {
   const r = project && branch
     ? await saveMergeReport(new Store(root), project, branch, {
       decision_id: values.decision, status: values.status, target: values.target, commit: values.commit, reason: values.reason, agent: values.agent,
+      branch_deleted: values['branch-deleted'] || undefined, branch_kept_reason: values['branch-kept'],
     })
     : { ok: false, errors: [{ path: '$', message: 'projet ou branche invalide' }] };
   if (values.json) console.log(JSON.stringify(r, null, 2));

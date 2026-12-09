@@ -45,6 +45,14 @@
     },
     "agent": {
       "type": "string"
+    },
+    "branch_deleted": {
+      "type": "boolean",
+      "description": "La branche locale a été supprimée (suppression demandée dans la décision)."
+    },
+    "branch_kept_reason": {
+      "type": "string",
+      "description": "Suppression demandée mais branche gardée : pourquoi (git refuse, branche extraite ailleurs…)."
     }
   }
 }

@@ -78,7 +78,8 @@
   const FB_SEV = { required: 'Requis', suggested: 'Souhaité', question: 'Question' } as const;
   const FB_TONE = { required: 'ko', suggested: 'warn', question: 'accent' } as const;
   const DECISION_LABEL = { approved: 'Approuvée', changes_requested: 'Modifications demandées', rejected: 'Refusée' } as const;
-  const decisionLabel = (d: { decision: keyof typeof DECISION_LABEL; merge?: { target: string } }) => d.merge ? `Approuvée + merge → ${d.merge.target}` : DECISION_LABEL[d.decision];
+  const decisionLabel = (d: { decision: keyof typeof DECISION_LABEL; merge?: { target: string; delete_branch?: boolean } }) =>
+    d.merge ? `Approuvée + merge → ${d.merge.target}${d.merge.delete_branch ? ' + suppression' : ''}` : DECISION_LABEL[d.decision];
   const DECISION_TONE = { approved: 'ok', changes_requested: 'warn', rejected: 'ko' } as const;
 
   // Décision : uniquement sur la dernière révision, si elle est valide.

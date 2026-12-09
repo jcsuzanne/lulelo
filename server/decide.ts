@@ -12,8 +12,8 @@ export interface DecisionRequest {
   decision: DecisionValue;
   comment?: string;
   feedback: Omit<FeedbackItem, 'id'>[];
-  /** Approbation + demande de merge vers cette branche (fait par l'agent, jamais par lulelo). */
-  merge?: { target: string };
+  /** Approbation + demande de merge vers cette branche (fait par l'agent, jamais par lulelo), puis suppression éventuelle de la branche. */
+  merge?: { target: string; delete_branch?: boolean };
 }
 
 const DECISIONS = ['approved', 'changes_requested', 'rejected'];
@@ -52,6 +52,7 @@ function check(req: unknown, detail: ReviewDetail): { errors: ValidationIssue[];
     if (r.decision !== 'approved') errors.push({ path: '$.merge', message: 'un merge ne peut accompagner qu\'une approbation' });
     if (!isBranchName(r.merge?.target)) errors.push({ path: '$.merge.target', message: 'nom de branche cible invalide' });
     else if (pkg && r.merge.target === pkg.source.branch) errors.push({ path: '$.merge.target', message: 'la cible doit être différente de la branche revue' });
+    if (r.merge && r.merge.delete_branch !== undefined && typeof r.merge.delete_branch !== 'boolean') errors.push({ path: '$.merge.delete_branch', message: 'booléen attendu' });
   }
 
   if (errors.length) return { errors };
@@ -69,7 +70,7 @@ function check(req: unknown, detail: ReviewDetail): { errors: ValidationIssue[];
         ...(f.related_demonstration ? { related_demonstration: f.related_demonstration } : {}),
         ...(f.related_file ? { related_file: f.related_file } : {}),
       })),
-      ...(r.merge ? { merge: { target: r.merge.target } } : {}),
+      ...(r.merge ? { merge: { target: r.merge.target, ...(r.merge.delete_branch ? { delete_branch: true } : {}) } } : {}),
     },
   };
 }
@@ -132,7 +133,7 @@ function mergeSteps(pkg: ReviewPackage, d: Decision, review: { project: string; 
   const commit = pkg.source.commit;
   const report = (s: string) => `lulelo merge-report ${review.project} ${review.branch} --decision ${d.decision_id} ${s} --json`;
   return [
-    `## Merge demandé : \`${br}\` → \`${target}\``, '',
+    `## Merge demandé : \`${br}\` → \`${target}\`${d.merge!.delete_branch ? ', puis suppression de la branche' : ''}`, '',
     'Avance rapide **locale** uniquement : pas de push, pas de déploiement, pas de commit de merge, pas de rebase. lulelo ne touche pas au dépôt : c\'est à toi de le faire, dans le dossier du projet.', '',
     'Garde-fous (le premier qui échoue arrête tout → compte rendu `refused` avec la raison) :',
     `1. La tête de \`${br}\` est le commit approuvé${commit ? ` \`${commit}\`` : ' (source.commit absent : comparer au dernier commit publié)'} : \`git rev-parse ${br}\`. Un commit ajouté après la revue n'a pas été relu.`,
@@ -143,8 +144,16 @@ function mergeSteps(pkg: ReviewPackage, d: Decision, review: { project: string; 
     `- Si la branche courante est \`${target}\` : \`git merge --ff-only ${br}\`.`,
     `- Sinon : \`git fetch . ${br}:${target}\` (avance \`${target}\` sans changer de branche : les fichiers servis par un serveur de dev ne bougent pas). Si \`${target}\` est extraite dans un autre worktree, y faire \`git merge --ff-only ${br}\`.`,
     '',
+    ...(d.merge!.delete_branch ? [
+      `Puis, **seulement si le merge a réussi**, supprimer la branche locale \`${br}\` :`,
+      `- Si c'est la branche courante : \`git switch ${target}\` d'abord (même commit après l'avance rapide : aucun fichier ne change).`,
+      `- \`git branch -d ${br}\` — jamais \`-D\` : git refuse si la branche n'est pas intégrée, c'est un garde-fou de plus. Branche distante non touchée.`,
+      '- Si elle est extraite dans un autre worktree, ou si git refuse : la garder et dire pourquoi dans le compte rendu.',
+      '',
+    ] : []),
     'Compte rendu (obligatoire, affiché dans lulelo) :',
-    `- Réussi : \`${report(`--status merged --commit $(git rev-parse --short ${target})`)}\``,
+    `- Réussi : \`${report(`--status merged --commit $(git rev-parse --short ${target})${d.merge!.delete_branch ? ' --branch-deleted' : ''}`)}\``,
+    ...(d.merge!.delete_branch ? [`- Réussi, branche gardée : \`${report(`--status merged --commit <sha> --branch-kept "<raison>"`)}\``] : []),
     `- Refusé : \`${report('--status refused --reason "<garde-fou non respecté>"')}\``,
     '',
   ];

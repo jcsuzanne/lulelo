@@ -14,6 +14,8 @@
   let confirmApprove = $state<'approved' | 'merge' | null>(null);
   // Cible du merge, modifiable : base déclarée par l'agent, sinon main (valeur initiale seulement).
   let mergeTarget = $state(untrack(() => pkg.source.base) ?? 'main');
+  // Suppression de la branche locale après un merge réussi : par défaut (git branch -d, jamais -D).
+  let deleteBranch = $state(true);
   let errors = $state<ValidationIssue[]>([]);
 
   const SEVS = [
@@ -68,7 +70,7 @@
         decision: d,
         comment: draft.comment.trim() || undefined,
         feedback: filled.map(({ key: _k, ...f }) => ({ ...f, text: f.text.trim() })),
-        ...(action === 'merge' ? { merge: { target: mergeTarget.trim() } } : {}),
+        ...(action === 'merge' ? { merge: { target: mergeTarget.trim(), delete_branch: deleteBranch } } : {}),
       });
       if (r.ok && r.decision) { clearDraft(); confirmApprove = null; ondecided(r.decision); }
       else errors = r.errors;
@@ -187,6 +189,10 @@
         class="w-[96px] border-l border-ok/40 bg-transparent px-2 font-mono text-[12px] text-ok outline-none focus:bg-ok-soft"
       />
     </span>
+    <label class="inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-muted" title="Après un merge réussi : git branch -d {pkg.source.branch} (refusé par git si la branche n'est pas intégrée). Branche distante non touchée.">
+      <input type="checkbox" bind:checked={deleteBranch} class="accent-[var(--ok)]" />
+      puis supprimer <span class="font-mono">{pkg.source.branch}</span>
+    </label>
     <button class="inline-flex items-center gap-1.5 rounded-lg bg-warn px-3 py-1.5 text-[13px] font-medium text-white transition hover:brightness-110 disabled:opacity-50"
       disabled={!!sending} title={blocker('changes_requested') ?? ''} onclick={() => submit('changes_requested')}>
       {#if sending === 'changes_requested'}<LoaderCircle size={14} class="animate-spin" />{:else}<PenLine size={14} strokeWidth={2} />{/if} Demander des modifications

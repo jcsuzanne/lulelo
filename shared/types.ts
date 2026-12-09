@@ -73,8 +73,9 @@ export interface Decision {
   reviewer: string;
   comment?: string;
   feedback: FeedbackItem[];
-  /** Présent sur une approbation : le reviewer demande à l'agent de merger (avance rapide locale, sans push). */
-  merge?: { target: string };
+  /** Présent sur une approbation : le reviewer demande à l'agent de merger (avance rapide locale, sans push).
+   *  delete_branch : supprimer ensuite la branche locale (git branch -d), seulement si le merge a réussi. */
+  merge?: { target: string; delete_branch?: boolean };
 }
 
 /** Compte rendu de merge écrit par l'agent (lulelo merge-report) : <revue>/merges/<decision_id>.json. */
@@ -87,6 +88,10 @@ export interface MergeReport {
   commit?: string;
   /** Raison d'un refus (garde-fou non respecté). */
   reason?: string;
+  /** Suppression demandée : true si la branche locale a été supprimée. */
+  branch_deleted?: boolean;
+  /** Suppression demandée mais branche gardée : pourquoi. */
+  branch_kept_reason?: string;
   reported_at: string;
   agent?: string;
 }

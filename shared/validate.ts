@@ -183,6 +183,7 @@ export function validateDecision(input: unknown): { ok: boolean; value?: Decisio
   if (o.merge !== undefined) {
     const m = c.obj(o.merge, '$.merge');
     if (m && !isBranchName(m.target)) c.err('$.merge.target', 'nom de branche invalide');
+    if (m && m.delete_branch !== undefined && typeof m.delete_branch !== 'boolean') c.err('$.merge.delete_branch', 'booléen attendu');
     if (o.decision !== 'approved') c.err('$.merge', 'un merge ne peut accompagner qu\'une approbation');
   }
   const ok = c.errors.length === 0;
@@ -203,6 +204,10 @@ export function validateMergeReport(input: unknown): { ok: boolean; value?: Merg
   const reason = c.str(o, 'reason', '$', false, 2000);
   if (status === 'merged' && commit === undefined) c.err('$.commit', 'obligatoire quand le merge est fait');
   if (status === 'refused' && !reason?.trim()) c.err('$.reason', 'obligatoire quand le merge est refusé');
+  if (o.branch_deleted !== undefined && typeof o.branch_deleted !== 'boolean') c.err('$.branch_deleted', 'booléen attendu');
+  const kept = c.str(o, 'branch_kept_reason', '$', false, 2000);
+  if (o.branch_deleted === true && kept !== undefined) c.err('$.branch_kept_reason', 'incompatible avec branch_deleted');
+  if (status === 'refused' && o.branch_deleted === true) c.err('$.branch_deleted', 'pas de suppression sans merge réussi');
   c.date(o, 'reported_at', '$');
   c.str(o, 'agent', '$', false, 100);
   const ok = c.errors.length === 0;

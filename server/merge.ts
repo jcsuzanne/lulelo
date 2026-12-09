@@ -28,6 +28,8 @@ export interface MergeReportRequest {
   commit?: string;
   reason?: string;
   agent?: string;
+  branch_deleted?: boolean;
+  branch_kept_reason?: string;
 }
 
 /** Enregistre le compte rendu d'un merge demandé. Un nouveau compte rendu remplace le précédent (refus puis merge réussi). */
@@ -39,6 +41,9 @@ export async function saveMergeReport(store: Store, project: string, branch: str
   const decision = detail.decisions.find((d) => d.decision_id === req.decision_id);
   if (!decision) return { ok: false, errors: [{ path: '$.decision_id', message: `décision ${req.decision_id} introuvable` }] };
   if (!decision.merge) return { ok: false, errors: [{ path: '$.decision_id', message: `la décision ${req.decision_id} ne demande pas de merge` }] };
+  if ((req.branch_deleted || req.branch_kept_reason) && !decision.merge.delete_branch) {
+    return { ok: false, errors: [{ path: '$.branch_deleted', message: `la décision ${req.decision_id} ne demande pas de supprimer la branche` }] };
+  }
 
   const report: MergeReport = {
     schema_version: '1.0',
@@ -47,6 +52,8 @@ export async function saveMergeReport(store: Store, project: string, branch: str
     target: req.target ?? decision.merge.target,
     ...(req.commit ? { commit: req.commit } : {}),
     ...(req.reason?.trim() ? { reason: req.reason.trim() } : {}),
+    ...(req.branch_deleted ? { branch_deleted: true } : {}),
+    ...(req.branch_kept_reason?.trim() ? { branch_kept_reason: req.branch_kept_reason.trim() } : {}),
     reported_at: new Date().toISOString(),
     ...(req.agent ? { agent: req.agent.slice(0, 100) } : {}),
   };

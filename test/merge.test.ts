@@ -94,7 +94,7 @@ test('wait --after : ignore la décision déjà traitée, renvoie la demande de 
   assert.equal(code, 0);
   const res = JSON.parse(out);
   assert.equal(res.decision_id, 'decision-002');
-  assert.deepEqual(res.merge, { target: 'main', branch: 'menu-mobile', commit: null });
+  assert.deepEqual(res.merge, { target: 'main', branch: 'menu-mobile', commit: null, delete_branch: false });
   assert.equal((await run(store.root, 'wait', P, B, '--after', 'n-importe').done).code, 1);
 });
 
@@ -109,4 +109,40 @@ test('CLI merge-report puis status', async () => {
   assert.equal(st.status, 'merged');
   assert.deepEqual(st.latest_decision.merge, { target: 'main' });
   assert.equal(st.latest_decision.merge_report.commit, 'abc1234');
+});
+
+test('suppression de branche : demandée avec le merge, rapportée, refusée sans demande', async () => {
+  const store = await demoStore();
+  const r = await saveDecision(store, P, B, { revision: 1, decision: 'approved', feedback: [], merge: { target: 'main', delete_branch: true } }, 'jc');
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.deepEqual(r.decision!.merge, { target: 'main', delete_branch: true });
+  assert.match(r.handoff!, /puis suppression de la branche/);
+  assert.match(r.handoff!, /git branch -d menu-mobile/);
+  assert.match(r.handoff!, /--branch-deleted/);
+  assert.doesNotMatch(r.handoff!, /git branch -D/);
+
+  const deleted = await saveMergeReport(store, P, B, { decision_id: 'decision-001', status: 'merged', commit: 'abc1234', branch_deleted: true });
+  assert.equal(deleted.ok, true, JSON.stringify(deleted.errors));
+  assert.equal((await store.getReview(P, B))!.merges['decision-001'].branch_deleted, true);
+  const kept = await saveMergeReport(store, P, B, { decision_id: 'decision-001', status: 'merged', commit: 'abc1234', branch_kept_reason: 'extraite dans ../worktree' });
+  assert.equal(kept.ok, true);
+  assert.equal((await store.getReview(P, B))!.merges['decision-001'].branch_kept_reason, 'extraite dans ../worktree');
+  assert.equal((await saveMergeReport(store, P, B, { decision_id: 'decision-001', status: 'refused', reason: 'x', branch_deleted: true })).ok, false, 'pas de suppression sans merge');
+
+  await saveDecision(store, P, B, { revision: 1, decision: 'approved', feedback: [], merge: { target: 'main' } }, 'jc');
+  const noAsk = await saveMergeReport(store, P, B, { decision_id: 'decision-002', status: 'merged', commit: 'abc1234', branch_deleted: true });
+  assert.equal(noAsk.ok, false);
+  assert.match(noAsk.errors[0].message, /ne demande pas de supprimer/);
+  const bad = await saveDecision(store, P, B, { revision: 1, decision: 'approved', feedback: [], merge: { target: 'main', delete_branch: 'oui' } }, 'jc');
+  assert.deepEqual(bad.errors.map((e) => e.path), ['$.merge.delete_branch']);
+});
+
+test('wait et CLI : delete_branch transmis, --branch-deleted enregistré', async () => {
+  const store = await demoStore();
+  await saveDecision(store, P, B, { revision: 1, decision: 'approved', feedback: [], merge: { target: 'main', delete_branch: true } }, 'jc');
+  const w = JSON.parse((await run(store.root, 'wait', P, B).done).out);
+  assert.equal(w.merge.delete_branch, true);
+  const ok = await run(store.root, 'merge-report', P, B, '--decision', 'decision-001', '--status', 'merged', '--commit', 'abc1234', '--branch-deleted').done;
+  assert.equal(ok.code, 0, ok.out);
+  assert.equal(JSON.parse((await run(store.root, 'status', P, B).done).out).latest_decision.merge_report.branch_deleted, true);
 });
