@@ -41,6 +41,12 @@ const HELP = `lulelo — espace local de revue
   lulelo [--root <dossier>] [--port <n>] [--dev]
       Lance l'interface sur http://127.0.0.1:<port>
 
+  lulelo doctor
+      Vérifie l'installation (Node, interface, commande, skills, serveur, captures) et dit quoi corriger.
+
+  lulelo down [--port <n>]
+      Arrête le serveur lancé en arrière-plan (ou dans un terminal).
+
   lulelo up [--port <n>]
       Démarre le serveur en arrière-plan s'il ne répond pas déjà, puis affiche l'adresse.
       Journal : <racine>/.lulelo.log
@@ -146,6 +152,73 @@ if (cmd === 'status') {
     console.log(`${project}/${branch} · rev ${out.latest_revision}${out.latest_revision_valid ? '' : ' (invalide)'} · statut ${out.status} · prochaine révision : ${out.next_revision}`);
     if (out.latest_decision) console.log(`Dernière décision : ${last!.decision} sur rev ${last!.revision} (${last!.decision_id})\n  handoff : ${out.latest_decision.handoff}`);
   }
+  process.exit(0);
+}
+
+if (cmd === 'doctor') {
+  const { existsSync, readFileSync, accessSync, constants, mkdirSync } = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  let failed = 0;
+  const c = (code: string, s: string) => process.stdout.isTTY ? `\x1b[${code}m${s}\x1b[0m` : s;
+  const ok = (m: string) => console.log(`  ${c('32', '✓')} ${m}`);
+  const warn = (m: string, fix?: string) => console.log(`  ${c('33', '!')} ${m}${fix ? `\n      → ${fix}` : ''}`);
+  const ko = (m: string, fix: string) => { failed++; console.log(`  ${c('31', '✗')} ${m}\n      → ${fix}`); };
+  const which = (bin: string) => { try { return execFileSync('/bin/sh', ['-c', `command -v ${bin}`], { encoding: 'utf8' }).trim(); } catch { return ''; } };
+
+  console.log(`lulelo doctor · ${dir}\n`);
+  const major = Number(process.versions.node.split('.')[0]);
+  if (major >= 24) ok(`Node ${process.version}`); else ko(`Node ${process.version} trop ancien`, 'installer Node 24 ou plus');
+  if (existsSync(path.join(dir, 'node_modules'))) ok('dépendances installées'); else ko('dépendances absentes', `cd ${dir} && pnpm install`);
+  if (existsSync(path.join(dir, 'dist', 'index.html'))) ok('interface construite'); else ko('interface non construite', `cd ${dir} && pnpm build`);
+
+  const onPath = which('lulelo');
+  if (onPath) ok(`commande lulelo : ${onPath}`);
+  else ko('commande lulelo introuvable dans le PATH', `relancer ${dir}/scripts/install.sh, puis ajouter ~/.local/bin au PATH si demandé`);
+
+  const skills = process.env.CLAUDE_SKILLS_DIR ?? path.join(os.homedir(), '.claude', 'skills');
+  for (const name of ['lulelo', 'publish-review']) {
+    const f = path.join(skills, name, 'SKILL.md');
+    if (!existsSync(f)) { ko(`skill /${name} non installée`, `cd ${dir} && pnpm skill:install`); continue; }
+    const txt = readFileSync(f, 'utf8');
+    const src = readFileSync(path.join(dir, 'skill', name, 'SKILL.md'), 'utf8').replaceAll('__LULELO_DIR__', dir);
+    if (txt.includes('__LULELO_DIR__') || !txt.includes(dir)) ko(`skill /${name} installée pour un autre emplacement`, `cd ${dir} && pnpm skill:install`);
+    else if (txt !== src) warn(`skill /${name} pas à jour`, `cd ${dir} && pnpm skill:install (puis nouvelle session Claude Code)`);
+    else ok(`skill /${name}`);
+  }
+  if (which('claude')) ok('Claude Code'); else warn('Claude Code introuvable : /lulelo indisponible', 'https://claude.com/claude-code');
+
+  try { mkdirSync(root, { recursive: true }); accessSync(root, constants.W_OK); ok(`revues : ${root}`); }
+  catch { ko(`dossier des revues non accessible en écriture : ${root}`, 'vérifier les droits, ou --root / LULELO_ROOT'); }
+
+  const port = Number(values.port);
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/info`, { signal: AbortSignal.timeout(800) });
+    const info = r.ok ? await r.json() as { root: string } : null;
+    if (info) ok(`serveur actif · http://127.0.0.1:${port}${path.resolve(info.root) !== root ? ` (racine ${info.root})` : ''}`);
+    else warn(`port ${port} occupé par autre chose`, 'LULELO_PORT=<autre port>');
+  } catch { warn('serveur arrêté (normal : /lulelo le démarre)', 'lulelo up'); }
+
+  const chrome = process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : which('google-chrome');
+  if (which('orca')) ok('captures : Orca');
+  else if (chrome && existsSync(chrome)) ok('captures : Google Chrome headless (Orca absent)');
+  else warn('ni Orca ni Google Chrome : pas de captures d\'écran dans les revues', 'installer Google Chrome suffit');
+
+  console.log(failed ? `\n${failed} problème(s) à corriger.` : '\nTout est prêt. Dans un projet : nouvelle session Claude Code, puis /lulelo <tâche>.');
+  process.exit(failed ? 1 : 0);
+}
+
+if (cmd === 'down') {
+  const port = Number(values.port);
+  let pid = 0;
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/info`, { signal: AbortSignal.timeout(800) });
+    pid = r.ok ? Number(((await r.json()) as { pid?: number }).pid) : 0;
+  } catch { console.log(`lulelo ne tourne pas sur le port ${port}.`); process.exit(0); }
+  if (!Number.isInteger(pid) || pid <= 0) { console.error(`Le port ${port} ne répond pas comme un serveur lulelo à jour : arrêter son terminal (Ctrl+C).`); process.exit(1); }
+  process.kill(pid, 'SIGTERM');
+  console.log(`lulelo arrêté (port ${port}).`);
   process.exit(0);
 }
 

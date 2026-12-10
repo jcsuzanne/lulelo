@@ -1,14 +1,14 @@
 ---
 name: publish-review
-description: "Publie le travail terminé sur une branche comme paquet de revue lulelo (résultat, captures Orca, contrôles réellement exécutés, incertitudes), ou reprend une revue à partir d'un handoff lulelo et publie la révision suivante. À utiliser quand l'utilisateur tape /publish-review, demande de « publier la revue », « envoyer dans lulelo », colle un texte qui commence par « # Reprise lulelo », ou demande de « reprendre la revue »."
+description: "Publie le travail terminé sur une branche comme paquet de revue lulelo (résultat, captures, contrôles réellement exécutés, incertitudes), ou reprend une revue à partir d'un handoff lulelo et publie la révision suivante. À utiliser quand l'utilisateur tape /publish-review, demande de « publier la revue », « envoyer dans lulelo », colle un texte qui commence par « # Reprise lulelo », ou demande de « reprendre la revue »."
 ---
 
 # Publier une revue lulelo
 
 lulelo est l'espace local de revue de l'utilisateur. Tu y publies un **paquet** qui décrit honnêtement ce que tu as livré ; l'utilisateur décide (approuver, demander des modifications, refuser) et te renvoie un **handoff**.
 
-- Outil : `/Volumes/DEV/APPOS/lulelo` · commande `lulelo` (sinon `node /Volumes/DEV/APPOS/lulelo/bin/lulelo.ts`)
-- Contrat : `/Volumes/DEV/APPOS/lulelo/schema/review-package.v1.json` (exemple complet : `examples/demo/boutique-exemple/blog-template/revisions/2/manifest.json`)
+- Outil : `__LULELO_DIR__` · commande `lulelo` (sinon `node __LULELO_DIR__/bin/lulelo.ts`)
+- Contrat : `__LULELO_DIR__/schema/review-package.v1.json` (exemple complet : `examples/demo/boutique-exemple/blog-template/revisions/2/manifest.json`)
 - Revues : `~/.ai-review/<projet>/<branche>/`
 
 ## Règles absolues
@@ -59,7 +59,7 @@ Lance seulement les scripts qui existent dans le projet (`package.json`, `shopif
 - **Serveur de dev en cours** (`pgrep -fl "vite|shopify theme dev"`) : ne lance pas `pnpm build` (il casse le dev sur les thèmes Vite + Shopify) → `not_run`, summary « serveur de dev en cours ».
 - Commande absente ou impossible ici → `not_run` avec la raison.
 
-### 4. Captures (Orca)
+### 4. Captures
 
 Si un aperçu local tourne (Shopify `http://127.0.0.1:9292/...`, domaine LocalWP…) et qu'Orca est disponible (`orca skills get orca-cli --reference browser`) :
 
@@ -73,6 +73,16 @@ orca tab close --page <id>
 ```
 
 Une capture par écran utile, liée à cette révision, avec `viewport` et `url`. Pas d'aperçu disponible → pas de capture, et une incertitude `high` « rendu non capturé ». Le viewport se réinitialise à chaque navigation : le refixer après `goto`.
+
+**Sans Orca** (`command -v orca` vide) : Chrome headless, si Google Chrome est installé — vraie capture de la page servie :
+
+```sh
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"   # Linux : google-chrome
+"$CHROME" --headless=new --hide-scrollbars --window-size=390,844 --screenshot="$PKG/artifacts/<nom>-mobile.png" "<url>"
+"$CHROME" --headless=new --hide-scrollbars --window-size=1440,900 --screenshot="$PKG/artifacts/<nom>-desktop.png" "<url>"
+```
+
+Largeur de fenêtre seulement (pas d'émulation tactile ni de densité 2×) : le préciser dans la légende. Sous ~500 px, Chrome headless peut garder une page plus large et rogner l'image à droite. Regarder chaque image produite (page attendue, pas rognée) avant de la déclarer ; si la capture mobile est rognée, ne pas la joindre et ajouter une incertitude « rendu mobile non capturé ».
 
 ### 5. Diffs et fichiers
 

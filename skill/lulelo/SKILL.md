@@ -12,7 +12,7 @@ L'utilisateur ne veut taper aucune commande : tu enchaînes tout. Il intervient 
 
 Références :
 - Paquet, contrôles, captures, manifeste : skill `publish-review` (`~/.claude/skills/publish-review/SKILL.md`), section A. Ses **règles absolues** s'appliquent ici.
-- Outil : commande `lulelo` (sinon `node /Volumes/DEV/APPOS/lulelo/bin/lulelo.ts`).
+- Outil : commande `lulelo` (sinon `node __LULELO_DIR__/bin/lulelo.ts`).
 
 Règles propres à /lulelo :
 - Une branche par tâche, **dans le dossier courant** (pas de worktree, sauf si la tâche le demande explicitement : l'aperçu local sert le dossier courant, les captures seraient fausses ailleurs).
@@ -30,7 +30,7 @@ basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 pgrep -fl "vite|shopify theme dev" ; curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9292/   # aperçu ?
 ```
 
-- `lulelo up` échoue (« Interface non construite ») → `cd /Volumes/DEV/APPOS/lulelo && pnpm build`, puis relancer.
+- `lulelo up` échoue (« Interface non construite ») → `cd __LULELO_DIR__ && pnpm build`, puis relancer.
 - Arbre de travail **non propre** → t'arrêter, montrer `git status --short`, demander quoi faire (ne rien stasher ni committer d'autorité).
 - Pas d'aperçu local → le dire en **une ligne** à l'utilisateur (« lance `pnpm dev` pour que j'aie des captures ») et continuer ; recontrôler au moment des captures.
 
@@ -63,11 +63,11 @@ Rien à committer (tâche sans changement) → ne pas publier, expliquer.
 
 ## 4. Publier
 
-Suivre `publish-review` A (status → paquet en `$TMPDIR/lulelo-pkg/…` → contrôles réels → captures Orca → diffs `git diff $BASE...HEAD` → manifest → `lulelo publish --json`).
+Suivre `publish-review` A (status → paquet en `$TMPDIR/lulelo-pkg/…` → contrôles réels → captures (Orca, sinon Chrome headless) → diffs `git diff $BASE...HEAD` → manifest → `lulelo publish --json`).
 - `source.commit` = commit de la révision. `source.base` = `BASE` (cible proposée par « Approuver et merger »).
 - Révision > 1 : `changes_since_previous` (diff du commit de la rev précédente à HEAD) + `feedback_responses` (une par `fb-…`).
 
-Après succès, **rev 1 seulement** : ouvrir la revue dans Orca (`orca tab create --url "http://127.0.0.1:4747/#/r/<projet>/<branche>" --json`) ; les révisions suivantes s'affichent d'elles-mêmes dans l'onglet ouvert.
+Après succès, **rev 1 seulement** : ouvrir la revue : dans Orca si `orca` existe (`orca tab create --url "http://127.0.0.1:4747/#/r/<projet>/<branche>" --json`), sinon `open "http://127.0.0.1:4747/#/r/<projet>/<branche>"` (navigateur par défaut) ; les révisions suivantes s'affichent d'elles-mêmes dans l'onglet ouvert.
 
 ### 4b. Attendre la décision (automatique)
 

@@ -8,16 +8,17 @@ Tout est local : pas de compte, pas de service distant, pas de télémétrie. Le
 
 ## Installation
 
-Prérequis : Node ≥ 24 (TypeScript exécuté nativement), pnpm.
+**Guide complet, prérequis compris : [`docs/INSTALL.md`](docs/INSTALL.md)** (à donner à toute nouvelle personne).
+
+Prérequis : macOS (Linux probable), Node ≥ 24, pnpm, git, Claude Code. Pour les captures : Orca ou Google Chrome.
 
 ```sh
-pnpm install
-pnpm build                                                  # interface
-ln -s "$PWD/bin/lulelo.ts" ~/.local/bin/lulelo              # commande `lulelo` (dossier déjà dans le PATH)
-pnpm skill:install                                          # skills Claude Code /lulelo et /publish-review (~/.claude/skills)
+git clone https://github.com/jcsuzanne/lulelo.git && cd lulelo
+./scripts/install.sh      # prérequis, dépendances, interface, commande ~/.local/bin/lulelo, skills Claude Code
+lulelo doctor             # vérifie tout et dit quoi corriger
 ```
 
-Ensuite, dans Claude Code : `/lulelo <tâche>`. Ou à la main : `lulelo up` puis http://127.0.0.1:4747. Prise en main pas à pas : [`docs/TUTO.md`](docs/TUTO.md).
+Mise à jour : `git pull && ./scripts/install.sh`, puis nouvelle session Claude Code. Serveur : `lulelo up` / `lulelo down`.
 
 ## Usage courant : `/lulelo <tâche>`
 

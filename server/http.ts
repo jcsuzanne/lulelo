@@ -95,7 +95,7 @@ async function api(url: URL, res: http.ServerResponse, store: Store, opts: Serve
   const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent); // ['api', ...]
 
   if (parts[1] === 'info' && parts.length === 2) {
-    json(res, 200, { root: store.root, dev: opts.dev, version: '0.1.0', demo: await demoInstalled(store), reviewer: opts.reviewer });
+    json(res, 200, { root: store.root, dev: opts.dev, version: '0.1.0', demo: await demoInstalled(store), reviewer: opts.reviewer, pid: process.pid });
     return;
   }
   if (parts[1] === 'reviews' && parts.length === 2) {

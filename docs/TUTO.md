@@ -9,7 +9,7 @@ Rien n'est poussé, mergé ni déployé. Les revues vivent dans `~/.ai-review/`,
 ## 0. Une fois (déjà fait)
 
 ```sh
-cd /Volumes/DEV/APPOS/lulelo && pnpm build && pnpm skill:install
+cd <dossier lulelo> && ./scripts/install.sh
 ```
 
 Ouvre une **nouvelle session Claude Code** après toute mise à jour des skills.
@@ -82,10 +82,10 @@ Tu peux lui parler dans le chat pendant l'attente : il répond, l'attente contin
 | Symptôme | Cause / solution |
 |---|---|
 | `/lulelo` inconnu | session ouverte avant l'installation → nouvelle session |
-| `lulelo: command not found` | `ln -s /Volumes/DEV/APPOS/lulelo/bin/lulelo.ts ~/.local/bin/lulelo` |
-| « Interface non construite » | `cd /Volumes/DEV/APPOS/lulelo && pnpm build` |
+| `lulelo: command not found` | relancer `./scripts/install.sh` dans le dossier lulelo, puis `lulelo doctor` |
+| « Interface non construite » | `cd <dossier lulelo> && pnpm build` |
 | lulelo ne démarre pas | journal `~/.ai-review/.lulelo.log` ; port pris → `LULELO_PORT=4748` |
 | L'agent s'arrête au début | arbre de travail non propre : il montre `git status`, à toi de dire quoi faire |
 | Pas de captures | `pnpm dev` / 9292 pas lancé → incertitude « rendu non capturé » |
 | « Agent en attente » ne s'affiche pas | l'attente a échoué ou la session est fermée → `/lulelo` dans la session |
-| Arrêter lulelo | `pkill -f "lulelo.ts"` |
+| Arrêter lulelo | `lulelo down` |
