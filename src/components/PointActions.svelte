@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { Check, PenLine, Reply, RotateCcw, Undo2 } from '@lucide/svelte';
+  import { Check, CheckCheck, PenLine, Reply, RotateCcw, Undo2, RefreshCw } from '@lucide/svelte';
   import DraftItemEditor from './DraftItemEditor.svelte';
-  import { draft, askPoint, markOk, unmark, pointState } from '../lib/draft.svelte.ts';
+  import { draft, askPoint, markOk, unmark, reopen, pointState } from '../lib/draft.svelte.ts';
   import type { ReviewPoint } from '../../shared/points.ts';
 
   let { point }: { point: ReviewPoint } = $props();
 
-  const state = $derived(pointState(point.ref));
+  const state = $derived(pointState(point));
   const items = $derived(draft.items.filter((i) => i.related_point === point.ref));
   const isFb = $derived(point.kind === 'feedback');
 </script>
@@ -16,7 +16,20 @@
     <DraftItemEditor {item} placeholder={isFb && item.severity !== 'answer' ? 'Ce qui ne va toujours pas…' : undefined} />
   {/each}
 
-  {#if state === 'ok'}
+  {#if point.revisit && state !== 'ok' && state !== 'carried'}
+    <p class="flex items-start gap-1.5 text-[12px] text-warn">
+      <RefreshCw size={12} strokeWidth={2} class="mt-[3px] shrink-0" />
+      <span>À revérifier — validé en rev {point.revisit.revision}, {point.revisit.reason}</span>
+    </p>
+  {/if}
+  {#if state === 'carried'}
+    <div class="flex items-center gap-2 text-[12px]">
+      <span class="inline-flex items-center gap-1 rounded-md bg-ok-soft/70 px-2 py-0.5 text-ok" title="Inchangé depuis ta validation">
+        <CheckCheck size={12} strokeWidth={2} /> Validé en rev {point.carried?.revision}
+      </span>
+      <button class="text-muted hover:text-text" onclick={() => reopen(point.ref)}>revoir</button>
+    </div>
+  {:else if state === 'ok'}
     <div class="flex items-center gap-2 text-[12px]">
       <span class="inline-flex items-center gap-1 rounded-md bg-ok-soft px-2 py-0.5 font-medium text-ok">
         <Check size={12} strokeWidth={2.25} /> {isFb ? 'Confirmé' : 'Validé'}

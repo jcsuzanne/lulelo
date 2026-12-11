@@ -135,14 +135,14 @@ export function validatePackage(input: unknown): { ok: boolean; value?: ReviewPa
     if (id) { if (ids.has(id)) c.err(`${p}.id`, `identifiant « ${id} » en double`); ids.add(id); }
     c.str(co, 'label', p, true, 200); c.oneOf(co, 'kind', p, CHECK_KIND); const st = c.oneOf(co, 'status', p, CHECK_STATUS);
     c.str(co, 'command', p, false, 500); c.str(co, 'method', p, false, 500); c.str(co, 'summary', p, false, 2000);
-    c.date(co, 'ran_at', p, false); c.relPath(co, 'evidence_ref', p, false);
+    c.date(co, 'ran_at', p, false); c.relPath(co, 'evidence_ref', p, false); c.str(co, 'reverify', p, false, 500);
     if ((st === 'passed' || st === 'failed') && co.ran_at === undefined) c.warn(`${p}.ran_at`, 'contrôle exécuté sans horodatage');
     if (st === 'not_run' && co.ran_at !== undefined) c.warn(`${p}.ran_at`, 'contrôle non exécuté mais horodaté');
   });
 
   c.arr(o.uncertainties, '$.uncertainties').forEach((u, i) => {
     const p = `$.uncertainties[${i}]`; const uo = c.obj(u, p); if (!uo) return;
-    c.oneOf(uo, 'severity', p, SEVERITY); c.str(uo, 'title', p, true, 200); c.str(uo, 'description', p, false);
+    c.oneOf(uo, 'severity', p, SEVERITY); c.str(uo, 'title', p, true, 200); c.str(uo, 'description', p, false); c.str(uo, 'reverify', p, false, 500);
   });
   c.arr(o.known_limits, '$.known_limits').forEach((k, i) => { if (typeof k !== 'string') c.err(`$.known_limits[${i}]`, 'doit être une chaîne'); });
   c.str(o, 'agent_notes', '$', false, 10000);

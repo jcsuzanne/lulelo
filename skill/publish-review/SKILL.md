@@ -122,6 +122,7 @@ Déclencheur : l'utilisateur colle un handoff (`# Reprise lulelo — …`) ou de
    - `changes_requested` : appliquer chaque demande `fb-…` (et les « demandes précédentes encore ouvertes »).
 3. Republier (section A) avec `revision` = `next_revision` et :
    - `changes_since_previous` : `{ "summary": "…", "items": ["…"] }` ;
+   - `reverify` : sur une incertitude ou une preuve que le reviewer avait validée (liste « Validés » du handoff) et que tes changements touchent, `"reverify": "<raison courte>"`. Sinon, ne rien mettre : un point inchangé reste validé et ne lui est pas redemandé. Garder le même titre d'incertitude et le même `id` de preuve d'une révision à l'autre (c'est ce qui les relie).
    - `feedback_responses` : une entrée **par** `feedback_id` du handoff : `resolved` (fait et vérifié), `open` (pas fait ou partiel, dire pourquoi), `declined` (refus argumenté). Une question (`question`) reçoit une réponse dans `note`.
 4. Refaire les contrôles et les captures concernés : une nouvelle révision a ses propres preuves.
 

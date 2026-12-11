@@ -96,7 +96,7 @@
   let composing = $state(false);
   // Décision en cours de saisie : boutons sur chaque point, panneau de décision actif.
   const deciding = $derived(canDecide && (!currentDecision || composing));
-  const points = $derived(pkg && detail ? reviewPoints(pkg, detail.decisions) : []);
+  const points = $derived(pkg && detail ? reviewPoints(pkg, detail.decisions, (n) => detail!.revisions.find((r) => r.n === n)?.package) : []);
   const fbPoints = $derived(points.filter((p) => p.kind === 'feedback'));
   // Approuvée sans merge (ou merge refusé) : le merge peut être demandé après coup.
   const agentListening = $derived(detail?.agent.waiting?.revision === latestN);

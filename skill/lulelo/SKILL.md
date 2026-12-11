@@ -87,7 +87,7 @@ Si l'utilisateur écrit dans le chat avant de décider, réponds-lui ; l'attente
 
 Lire la sortie JSON de `lulelo wait` (`decision`, `decision_id`, `feedback_ids`, `merge`, `handoff_markdown`, `next_revision`) :
 
-- `changes_requested` → appliquer chaque `fb-…` du handoff (et les demandes encore ouvertes), puis étapes 3 → 4 → 4b avec `revision = next_revision`. Une demande que tu refuses ou ne peux pas faire : `declined` / `open` argumenté, pas de silence.
+- `changes_requested` → appliquer chaque `fb-…` du handoff (et les demandes encore ouvertes), puis étapes 3 → 4 → 4b avec `revision = next_revision`. Une demande que tu refuses ou ne peux pas faire : `declined` / `open` argumenté, pas de silence. Points validés par le reviewer : ne pas les redemander ; `reverify` seulement si tes corrections les touchent (voir `publish-review` B).
 - `approved` **sans** `merge` → résumer, proposer (sans l'exécuter) `git switch <BASE> && git merge --ff-only <branche>`, puis relancer l'attente en tâche de fond pour un éventuel « Approuver et merger » sur la même révision : `lulelo wait <projet> <branche> --revision <n> --after <decision_id> --agent "Claude Code" --json`.
 - `approved` **avec** `merge: { target, branch, commit, delete_branch }` → l'utilisateur t'autorise ce merge-là (et la suppression de la branche locale si `delete_branch`), rien d'autre (5b).
 - `rejected` → arrêter, ne rien annuler, résumer le commentaire, demander la suite.

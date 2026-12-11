@@ -6,12 +6,15 @@ import type { ReviewPoint } from '../../shared/points.ts';
 
 export type DraftItem = Omit<FeedbackItem, 'id'> & { key: string };
 export type DraftLink = Pick<FeedbackItem, 'related_check_id' | 'related_demonstration' | 'related_file' | 'related_point'>;
-export type PointState = 'todo' | 'ok' | 'feedback' | 'answer' | 'draft';
+export type PointState = 'todo' | 'ok' | 'feedback' | 'answer' | 'draft' | 'carried';
 
 const KEY = (scope: string) => `lulelo.draft.${scope}`;
 
 export const draft = $state({
-  scope: '', items: [] as DraftItem[], comment: '', marks: {} as Record<string, true>, focusKey: null as string | null,
+  scope: '', items: [] as DraftItem[], comment: '', marks: {} as Record<string, true>,
+  /** Points déjà validés à une révision précédente que le reviewer choisit de revoir. */
+  reopened: {} as Record<string, true>,
+  focusKey: null as string | null,
 });
 
 export function openScope(scope: string) {
@@ -23,13 +26,14 @@ export function openScope(scope: string) {
     draft.items = Array.isArray(raw?.items) ? raw.items : [];
     draft.comment = typeof raw?.comment === 'string' ? raw.comment : '';
     draft.marks = raw?.marks && typeof raw.marks === 'object' ? raw.marks : {};
-  } catch { draft.items = []; draft.comment = ''; draft.marks = {}; }
+    draft.reopened = raw?.reopened && typeof raw.reopened === 'object' ? raw.reopened : {};
+  } catch { draft.items = []; draft.comment = ''; draft.marks = {}; draft.reopened = {}; }
 }
 
 export function persist() {
   if (!draft.scope) return;
-  if (!draft.items.length && !draft.comment && !Object.keys(draft.marks).length) localStorage.removeItem(KEY(draft.scope));
-  else localStorage.setItem(KEY(draft.scope), JSON.stringify({ items: draft.items, comment: draft.comment, marks: draft.marks }));
+  if (!draft.items.length && !draft.comment && !Object.keys(draft.marks).length && !Object.keys(draft.reopened).length) localStorage.removeItem(KEY(draft.scope));
+  else localStorage.setItem(KEY(draft.scope), JSON.stringify({ items: draft.items, comment: draft.comment, marks: draft.marks, reopened: draft.reopened }));
 }
 
 export function addItem(link: DraftLink = {}, severity: DraftItem['severity'] = 'required') {
@@ -61,11 +65,19 @@ export function markOk(ref: string) {
 
 export function unmark(ref: string) {
   delete draft.marks[ref];
+  delete draft.reopened[ref];
   persist();
 }
 
-export function pointState(ref: string): PointState {
+export function reopen(ref: string) {
+  draft.reopened[ref] = true;
+  persist();
+}
+
+export function pointState(p: ReviewPoint): PointState {
+  const ref = p.ref;
   if (draft.marks[ref]) return 'ok';
+  if (p.carried && !draft.reopened[ref] && !draft.items.some((i) => i.related_point === ref)) return 'carried';
   const items = draft.items.filter((i) => i.related_point === ref);
   const filled = items.filter((i) => i.text.trim());
   if (filled.some((i) => i.severity !== 'answer')) return 'feedback';
@@ -73,11 +85,12 @@ export function pointState(ref: string): PointState {
   return items.length ? 'draft' : 'todo';
 }
 
-export const isTreated = (s: PointState) => s === 'ok' || s === 'feedback' || s === 'answer';
+export const isTreated = (s: PointState) => s === 'ok' || s === 'feedback' || s === 'answer' || s === 'carried';
 
 export function clearDraft() {
   draft.items = [];
   draft.comment = '';
   draft.marks = {};
+  draft.reopened = {};
   persist();
 }

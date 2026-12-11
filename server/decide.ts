@@ -35,7 +35,8 @@ function check(req: unknown, detail: ReviewDetail): { errors: ValidationIssue[];
   const pkg = latest?.package;
   if (!pkg) errors.push({ path: '$.revision', message: 'la révision est invalide : impossible de décider sur un paquet illisible' });
 
-  const points = pkg ? reviewPoints(pkg, detail.decisions) : [];
+  const packageOf = (n: number) => detail.revisions.find((x) => x.n === n)?.package;
+  const points = pkg ? reviewPoints(pkg, detail.decisions, packageOf) : [];
   const pointLabel = new Map(points.map((x) => [x.ref, x.label]));
   const comment = typeof r.comment === 'string' ? r.comment.trim() : '';
   if (comment.length > 10000) errors.push({ path: '$.comment', message: 'trop long (max 10 000 caractères)' });
@@ -211,7 +212,11 @@ export function buildHandoff(detail: ReviewDetail, d: Decision, paths: { decisio
     const skipped = d.points?.filter((x) => x.outcome === 'skipped') ?? [];
     if (!ok.length && !skipped.length) return;
     L.push('## Points signalés', '');
-    if (ok.length) { L.push('Validés par le reviewer (ne pas y revenir) :'); ok.forEach((x) => L.push(`- ${x.label}`)); L.push(''); }
+    if (ok.length) {
+      L.push('Validés par le reviewer (ne pas y revenir) :'); ok.forEach((x) => L.push(`- ${x.label}`));
+      if (d.decision === 'changes_requested') L.push('', 'Ils resteront validés à la révision suivante tant qu\'ils ne changent pas. Si tes corrections touchent l\'un d\'eux (rendu, comportement vérifié), ajoute `"reverify": "<raison>"` à l\'incertitude ou la preuve correspondante pour que le reviewer le revoie.');
+      L.push('');
+    }
     if (skipped.length) {
       L.push(d.decision === 'approved' ? 'Non examinés (approuvé sans les traiter) :' : 'Non examinés par le reviewer (ne rien supposer) :');
       skipped.forEach((x) => L.push(`- ${x.label}`)); L.push('');

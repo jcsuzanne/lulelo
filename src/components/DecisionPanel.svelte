@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import {
     Check, PenLine, Reply, Circle, CircleDashed, Ban, LoaderCircle, GitMerge, Plus, MessageSquareText, ArrowRight,
-    TriangleAlert, Image as ImageIcon, FileText, ListChecks,
+    TriangleAlert, Image as ImageIcon, FileText, ListChecks, CheckCheck, RefreshCw, ChevronRight,
   } from '@lucide/svelte';
   import DraftItemEditor from './DraftItemEditor.svelte';
   import { draft, persist, addItem, clearDraft, pointState, isTreated, type PointState, type DraftItem } from '../lib/draft.svelte.ts';
@@ -29,9 +29,13 @@
   let deleteBranch = $state(true);
   $effect(() => { localStorage.setItem(MKEY, merge ? '1' : '0'); });
 
-  const states = $derived(new Map(points.map((p) => [p.ref, pointState(p.ref)] as const)));
-  const remaining = $derived(points.filter((p) => !isTreated(states.get(p.ref)!)));
-  const done = $derived(points.length - remaining.length);
+  const states = $derived(new Map(points.map((p) => [p.ref, pointState(p)] as const)));
+  // Déjà validés à une révision précédente et inchangés : hors du décompte, repliés.
+  const carried = $derived(points.filter((p) => states.get(p.ref) === 'carried'));
+  const active = $derived(points.filter((p) => states.get(p.ref) !== 'carried'));
+  const remaining = $derived(active.filter((p) => !isTreated(states.get(p.ref)!)));
+  const done = $derived(active.length - remaining.length);
+  let showCarried = $state(false);
   const filled = $derived(draft.items.filter((i) => i.text.trim()));
   const demands = $derived(filled.filter((i) => i.severity !== 'answer'));
   const loose = $derived(draft.items.filter((i) => !i.related_point));
@@ -44,6 +48,7 @@
     ok: { icon: Check, cls: 'text-ok', title: 'validé' },
     feedback: { icon: PenLine, cls: 'text-warn', title: 'demande' },
     answer: { icon: Reply, cls: 'text-accent', title: 'réponse' },
+    carried: { icon: CheckCheck, cls: 'text-ok', title: 'validé à une révision précédente' },
   };
 
   function where(i: DraftItem): { label: string; anchor?: string; icon: typeof Check } {
@@ -71,7 +76,7 @@
         feedback: filled.map(({ key: _k, ...f }) => ({ ...f, text: f.text.trim() })),
         points: points.map((p) => {
           const s = states.get(p.ref)!;
-          return { ref: p.ref, outcome: s === 'ok' ? 'ok' : s === 'feedback' || s === 'answer' ? 'feedback' : 'skipped' };
+          return { ref: p.ref, outcome: s === 'ok' || s === 'carried' ? 'ok' : s === 'feedback' || s === 'answer' ? 'feedback' : 'skipped' };
         }),
         ...(action === 'approved' && merge ? { merge: { target: mergeTarget.trim(), delete_branch: deleteBranch } } : {}),
       });
@@ -92,14 +97,14 @@
   <div>
     <div class="flex items-baseline justify-between gap-2">
       <h3 class="label-caps">À traiter</h3>
-      <span class="tabular-nums {remaining.length ? 'text-muted' : 'text-ok'}">{done}/{points.length}</span>
+      <span class="tabular-nums {remaining.length ? 'text-muted' : 'text-ok'}">{done}/{active.length}</span>
     </div>
-    {#if points.length}
+    {#if active.length}
       <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-2">
-        <div class="h-full rounded-full transition-all {remaining.length ? 'bg-accent' : 'bg-ok'}" style="width: {(done / points.length) * 100}%"></div>
+        <div class="h-full rounded-full transition-all {remaining.length ? 'bg-accent' : 'bg-ok'}" style="width: {(done / active.length) * 100}%"></div>
       </div>
       <ul class="mt-2 flex flex-col">
-        {#each points as p (p.ref)}
+        {#each active as p (p.ref)}
           {@const s = ICON[states.get(p.ref)!]}
           <li>
             <button class="flex w-full items-start gap-2 rounded-md px-1.5 py-1 text-left hover:bg-surface-2" onclick={() => onjump(p.anchor)} title="{p.label} · {s.title}">
@@ -107,12 +112,26 @@
               <span class="min-w-0 flex-1 truncate {states.get(p.ref) === 'todo' ? 'text-text' : 'text-muted'}">
                 {#if p.kind === 'feedback'}<span class="text-faint">Demande · </span>{:else if p.kind === 'check'}<span class="text-faint">Preuve · </span>{:else if p.question}<span class="text-faint">Question · </span>{/if}{p.label}
               </span>
+              {#if p.revisit && states.get(p.ref) === 'todo'}<span class="mt-[2px] shrink-0 text-warn" title="À revérifier : {p.revisit.reason}"><RefreshCw size={11} strokeWidth={2} /></span>{/if}
             </button>
           </li>
         {/each}
       </ul>
     {:else}
-      <p class="mt-1 text-faint">Aucun point signalé par l'agent.</p>
+      <p class="mt-1 text-faint">{carried.length ? 'Rien de nouveau à traiter.' : 'Aucun point signalé par l\'agent.'}</p>
+    {/if}
+    {#if carried.length}
+      <button class="mt-1.5 flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[12px] text-muted hover:bg-surface-2 hover:text-text" onclick={() => (showCarried = !showCarried)} aria-expanded={showCarried}>
+        <span class="transition {showCarried ? 'rotate-90' : ''}"><ChevronRight size={12} strokeWidth={2} /></span>
+        <CheckCheck size={12} strokeWidth={2} class="text-ok" /> Déjà validés, inchangés <span class="text-faint">{carried.length}</span>
+      </button>
+      {#if showCarried}
+        <ul class="flex flex-col pl-4">
+          {#each carried as p (p.ref)}
+            <li><button class="w-full truncate rounded-md px-1.5 py-0.5 text-left text-[12px] text-faint hover:bg-surface-2 hover:text-text" onclick={() => onjump(p.anchor)} title="{p.label} · validé en rev {p.carried?.revision}">{p.label}</button></li>
+          {/each}
+        </ul>
+      {/if}
     {/if}
   </div>
 

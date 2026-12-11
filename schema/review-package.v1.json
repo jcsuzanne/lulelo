@@ -248,6 +248,11 @@
             "type": "string",
             "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
             "description": "Chemin relatif au dossier de la révision (ex. artifacts/x.png). Jamais absolu, jamais de « .. »."
+          },
+          "reverify": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Révision 2+ : à remplir quand tes changements touchent ce point que le reviewer avait validé à la révision précédente (raison en une phrase). Sans ce champ, et si le point n'a pas changé, lulelo le reprend comme déjà validé."
           }
         }
       }
@@ -274,6 +279,11 @@
           },
           "description": {
             "type": "string"
+          },
+          "reverify": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Révision 2+ : à remplir quand tes changements touchent ce point que le reviewer avait validé à la révision précédente (raison en une phrase). Sans ce champ, et si le point n'a pas changé, lulelo le reprend comme déjà validé."
           }
         }
       }

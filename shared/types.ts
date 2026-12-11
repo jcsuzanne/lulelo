@@ -46,8 +46,10 @@ export interface ReviewPackage {
     summary?: string;
     ran_at?: string;
     evidence_ref?: string;
+    /** Rev 2+ : l'agent demande de revérifier ce point déjà validé (ses changements le touchent) — raison. */
+    reverify?: string;
   }[];
-  uncertainties: { severity: Severity; title: string; description?: string }[];
+  uncertainties: { severity: Severity; title: string; description?: string; reverify?: string }[];
   known_limits: string[];
   agent_notes?: string;
   changes_since_previous?: { summary: string; items: string[] };
